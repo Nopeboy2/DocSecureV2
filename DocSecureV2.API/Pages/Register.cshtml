@@ -1,0 +1,126 @@
+﻿@page
+@{
+    Layout = "Shared/_Layout";
+}
+
+<div class="row justify-content-center mt-5">
+    <div class="col-md-5">
+        <div class="card p-4 shadow">
+            <h3 class="text-center mb-3">📝 Đăng Ký Tài Khoản</h3>
+
+            <form id="registerForm" novalidate>
+
+                <div class="mb-3">
+                    <label class="form-label">Họ và Tên</label>
+                    <input type="text" id="fullName" class="form-control" placeholder="Nhập họ tên..." required>
+                    <div class="invalid-feedback" id="error_fullName"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Email</label>
+                    <input type="email" id="email" class="form-control" placeholder="vidu@gmail.com" required>
+                    <div class="invalid-feedback" id="error_email"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Mật khẩu</label>
+                    <input type="password" id="password" class="form-control" placeholder="Tối thiểu 6 ký tự..." required>
+                    <div class="invalid-feedback" id="error_password"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Phòng ban</label>
+                    <select id="departmentId" class="form-select">
+                        <option value="1">Phòng IT (ID: 1)</option>
+                        <option value="2">Phòng Nhân Sự (ID: 2)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100">Đăng Ký Ngay</button>
+
+                <div class="mt-3 text-center">
+                    <a href="/Login" class="text-decoration-none">Đã có tài khoản? Đăng nhập</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Hàm hiển thị lỗi đỏ
+        function showError(elementId, message) {
+            const input = document.getElementById(elementId);
+            const errorDiv = document.getElementById('error_' + elementId);
+
+            if (input && errorDiv) {
+                input.classList.add('is-invalid'); // Kích hoạt viền đỏ của Bootstrap
+                errorDiv.innerText = message;      // Hiện nội dung lỗi
+            }
+        }
+
+        // Hàm xóa lỗi cũ
+        function clearErrors() {
+            document.querySelectorAll('.form-control').forEach(el => el.classList.remove('is-invalid'));
+            document.querySelectorAll('.invalid-feedback').forEach(el => el.innerText = '');
+        }
+
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearErrors(); // Xóa lỗi cũ đi
+
+            const payload = {
+                FullName: document.getElementById('fullName').value,
+                Email: document.getElementById('email').value,
+                Password: document.getElementById('password').value,
+                DepartmentId: parseInt(document.getElementById('departmentId').value)
+            };
+
+            try {
+                const res = await fetch('/api/Auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                // Kiểm tra nếu là lỗi Validation (400)
+                if (res.status === 400) {
+                    const data = await res.json();
+
+                    // NẾU CÓ DANH SÁCH LỖI (errors)
+                    if (data.errors) {
+                        // Map thủ công từng trường cho chắc chắn 100%
+                        if (data.errors.FullName) showError('fullName', data.errors.FullName[0]);
+                        if (data.errors.Email) showError('email', data.errors.Email[0]);
+                        if (data.errors.Password) showError('password', data.errors.Password[0]);
+
+                        // Nếu lỗi không thuộc 3 cái trên thì mới Alert
+                        if (!data.errors.FullName && !data.errors.Email && !data.errors.Password) {
+                            alert("Lỗi: " + JSON.stringify(data.errors));
+                        }
+                    } else {
+                        // Trường hợp lỗi khác (VD: Email trùng trả về text)
+                        alert("Lỗi: " + JSON.stringify(data));
+                    }
+                    return; // Dừng lại, không chạy code bên dưới
+                }
+
+                if (res.ok) {
+                    alert('Đăng ký thành công! Hãy đăng nhập.');
+                    window.location.href = '/Login';
+                } else {
+                    const text = await res.text();
+                    // Nếu lỗi là Email trùng, hiện đỏ ở ô Email
+                    if(text.includes("Email")) {
+                        showError('email', text);
+                    } else {
+                        alert(text);
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Lỗi kết nối server');
+            }
+        });
+    </script>
+}

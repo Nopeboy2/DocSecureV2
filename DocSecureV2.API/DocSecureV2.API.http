@@ -1,0 +1,6 @@
+@DocSecureV2.API_HostAddress = http://localhost:5207
+
+GET {{DocSecureV2.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,119 @@
+﻿@page
+@{
+    Layout = "Shared/_Layout";
+}
+
+<div class="container mt-4">
+    <h2 class="text-danger mb-4">🛡️ Trang Quản Trị (Admin Only)</h2>
+
+    <ul class="nav nav-tabs" id="adminTabs">
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#users">👥 Quản lý Nhân sự</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#depts">🏢 Quản lý Phòng ban</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#docs">qh Tất cả Văn bản</a></li>
+    </ul>
+
+    <div class="tab-content mt-3">
+        <div class="tab-pane fade show active" id="users">
+            <div class="card p-3">
+                <table class="table table-striped">
+                    <thead><tr><th>Tên</th><th>Email</th><th>Phòng ban</th><th>Vai trò</th></tr></thead>
+                    <tbody id="userTable"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="depts">
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card p-3">
+                        <h5>Thêm Phòng Ban Mới</h5>
+                        <form id="deptForm">
+                            <div class="mb-2"><input id="deptName" class="form-control" placeholder="Tên phòng (VD: Marketing)" required></div>
+                            <div class="mb-2"><input id="deptCode" class="form-control" placeholder="Mã phòng (VD: MKT)" required></div>
+                            <button class="btn btn-primary">Thêm mới</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card p-3">
+                        <h5>Danh sách hiện tại</h5>
+                        <ul id="deptList" class="list-group"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="docs">
+            <div class="card p-3">
+                <p class="text-muted">Admin có thể nhìn thấy văn bản của TẤT CẢ các phòng ban (Nhờ RLS bypass).</p>
+                <table class="table table-hover">
+                    <thead><tr><th>Tiêu đề</th><th>Phòng ban ID</th><th>Người tạo</th></tr></thead>
+                    <tbody id="adminDocTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const token = localStorage.getItem('token');
+
+        // 1. Check quyền Admin ngay khi vào trang
+        function parseJwt(token) {
+            try { return JSON.parse(atob(token.split('.')[1])); } catch (e) { return null; }
+        }
+
+        const payload = parseJwt(token);
+        if(!payload || payload.role !== 'Admin') {
+            alert('Bạn không phải Admin! Biến ngay!');
+            window.location.href = '/Index';
+        }
+
+        // 2. Load Users
+        async function loadUsers() {
+            const res = await fetch('/api/Users', { headers: { 'Authorization': `Bearer ${token}` }});
+            const users = await res.json();
+            const html = users.map(u => `<tr><td>${u.fullName}</td><td>${u.email}</td><td>${u.department}</td><td>${u.role}</td></tr>`).join('');
+            document.getElementById('userTable').innerHTML = html;
+        }
+
+        // 3. Load Departments
+        async function loadDepts() {
+            const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` }});
+            const depts = await res.json();
+            document.getElementById('deptList').innerHTML = depts.map(d => `<li class="list-group-item">${d.name} (${d.code})</li>`).join('');
+        }
+
+        // 4. Load All Docs
+        async function loadAllDocs() {
+            // Admin gọi API này sẽ thấy hết nhờ RLS mới
+            const res = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` }});
+            const docs = await res.json();
+            const html = docs.map(d => `<tr><td>${d.title}</td><td>${d.departmentId}</td><td>${d.createdAt}</td></tr>`).join('');
+            document.getElementById('adminDocTable').innerHTML = html;
+        }
+
+        // 5. Thêm Department
+        document.getElementById('deptForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                name: document.getElementById('deptName').value,
+                code: document.getElementById('deptCode').value
+            };
+
+            await fetch('/api/Departments', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            alert('Thêm phòng thành công');
+            loadDepts();
+        });
+
+        // Init
+        loadUsers();
+        loadDepts();
+        loadAllDocs();
+    </script>
+}

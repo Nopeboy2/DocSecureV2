@@ -1,0 +1,175 @@
+﻿@page
+@{
+    Layout = "Shared/_Layout";
+}
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card p-3 shadow-sm">
+            <h4 class="text-primary">📂 Danh sách văn bản</h4>
+            <table class="table table-hover mt-3 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Tiêu đề</th>
+                        <th>Phòng ban</th>
+                        <th>Loại file</th>
+                        <th>Trạng thái</th>
+                        <th>Hành động</th>
+                    </tr>
+                </thead>
+                <tbody id="docTable">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-3 bg-light shadow-sm">
+            <h5 class="mb-3">⬆️ Upload Văn bản mới</h5>
+            <form id="uploadForm">
+                <div class="mb-3">
+                    <label class="form-label">Tiêu đề văn bản</label>
+                    <input type="text" id="docTitle" class="form-control" placeholder="Ví dụ: Báo cáo tháng..." required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Trạng thái</label>
+                    <select id="docStatus" class="form-select">
+                        <option value="Draft">Draft (Nháp - Chỉ mình thấy)</option>
+                        <option value="Published">Published (Công khai cho phòng)</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">File đính kèm</label>
+                    <input type="file" id="docFile" class="form-control" required>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100">
+                    <i class="bi bi-cloud-upload"></i> Upload & Lưu
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        checkAuth(); // Kiểm tra login
+        const token = localStorage.getItem('token');
+
+        // 1. HÀM TẢI DANH SÁCH
+        async function loadDocs() {
+            try {
+                const res = await fetch('/api/Documents', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.status === 401) return logout();
+                // --- THÊM ĐOẠN NÀY ĐỂ DEBUG ---
+                if (!res.ok) {
+                    console.error("Lỗi API:", res.status);
+                    return;
+                }
+                //
+                const docs = await res.json();
+                console.log("Dữ liệu nhận được:", docs);
+                const tbody = document.getElementById('docTable');
+                tbody.innerHTML = '';
+
+                // Danh sách các đuôi file trình duyệt xem được
+                const previewableExts = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+                docs.forEach(doc => {
+                    // 1. Xử lý tên phòng ban (Màu sắc cho đẹp)
+                    const deptName = doc.departmentName || 'Chưa phân loại';
+                    const deptBadge = `<span class="badge bg-info text-dark">${deptName}</span>`;
+
+                    // 2. Xử lý loại file
+                    const fileName = doc.minioObjectName || "unknown.file";
+                    const extension = doc.minioObjectName.split('.').pop().toLowerCase();
+                    const isPreviewable = previewableExts.includes(extension);
+
+                    // 3. Xử lý nút hành động
+                    let actionHtml = '';
+
+                    if (isPreviewable) {
+                        // Nếu xem được -> Hiện nút Xem
+                        actionHtml = `
+                            <a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info me-1" title="Xem trước">
+                                👁️ Xem
+                            </a>`;
+                    } else {
+                        // Nếu không xem được -> Hiện badge thông báo
+                        actionHtml = `
+                            <span class="badge bg-light text-secondary border me-1">
+                                🚫 Tải để xem
+                            </span>`;
+                    }
+
+                    // Nút Tải về luôn hiện
+                    actionHtml += `<a href="${doc.downloadUrl}" class="btn btn-sm btn-primary" title="Tải về máy">⬇️ Tải</a>`;
+
+                    // 4. Badge trạng thái
+                    const statusBadge = doc.status === 'Published'
+                        ? '<span class="badge bg-success">Published</span>'
+                        : '<span class="badge bg-secondary">Draft</span>';
+
+                    // 5. Render dòng HTML
+                    const row = `
+                        <tr>
+                            <td class="fw-bold">${doc.title}</td>
+                            <td>${deptBadge}</td>
+                            <td><span class="badge bg-light text-dark border">.${extension}</span></td>
+                            <td>${statusBadge}</td>
+                            <td>${actionHtml}</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += row;
+                });
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        // 2. XỬ LÝ UPLOAD FORM
+        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const btn = e.target.querySelector('button');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Đang upload...';
+
+            const formData = new FormData();
+            formData.append('Title', document.getElementById('docTitle').value);
+            formData.append('Status', document.getElementById('docStatus').value);
+            formData.append('File', document.getElementById('docFile').files[0]);
+
+            try {
+                const res = await fetch('/api/Documents', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: formData
+                });
+
+                if (res.ok) {
+                    alert('Upload thành công!');
+                    document.getElementById('uploadForm').reset();
+                    loadDocs(); // Tải lại danh sách ngay lập tức
+                } else {
+                    alert('Upload thất bại! Vui lòng thử lại.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Lỗi kết nối server');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        });
+
+        // Chạy ngay khi vào trang
+        loadDocs();
+    </script>
+}
