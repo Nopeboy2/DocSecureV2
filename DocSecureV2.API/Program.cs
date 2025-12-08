@@ -11,7 +11,7 @@ using Microsoft.OpenApi.Models;
 using System.IdentityModel.Tokens.Jwt;
 using DocSecureV2.Infrastructure.FileStorage;
 using DocSecureV2.Infrastructure.Mail;
-
+using Microsoft.AspNetCore.Identity.UI.Services;
 JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,7 +34,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 builder.Services.AddRazorPages();
-builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddTransient<IEmailSender, SmtpEmailService>();
+builder.Services.AddTransient<IEmailService, SmtpEmailService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddScoped<IFileStorageService, MinioStorageService>();
