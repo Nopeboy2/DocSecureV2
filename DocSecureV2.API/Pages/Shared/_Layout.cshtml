@@ -1,48 +1,232 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DocSecure System</title>
+    <title>@ViewData["Title"] - DocSecure System</title>
+    <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+
     <style>
-        body { background-color: #f8f9fa; }
-        .card { box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: none; }
+        body {
+            background-color: #f4f6f9;
+            overflow-x: hidden;
+        }
+
+        /* --- STYLES CHO TRANG QUẢN TRỊ (CÓ SIDEBAR) --- */
+        .sidebar {
+            min-height: 100vh;
+            width: 260px;
+            background: #212529;
+            color: #fff;
+            position: fixed;
+            top: 0;
+            left: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: #1a1d20;
+            border-bottom: 1px solid #4b545c;
+        }
+
+        .sidebar-menu {
+            padding: 10px 0;
+        }
+
+        .sidebar-link {
+            display: block;
+            padding: 12px 20px;
+            color: #c2c7d0;
+            text-decoration: none;
+            transition: 0.3s;
+            border-left: 3px solid transparent;
+        }
+
+            .sidebar-link:hover, .sidebar-link.active {
+                background: #343a40;
+                color: #fff;
+                border-left-color: #0d6efd;
+            }
+
+            .sidebar-link i {
+                margin-right: 10px;
+                width: 20px;
+                text-align: center;
+            }
+
+        .user-panel {
+            padding: 15px;
+            margin: 10px;
+            background: #343a40;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .main-content {
+            margin-left: 260px;
+            padding: 20px;
+            transition: all 0.3s;
+        }
+
+        /* Responsive cho trang quản trị */
+        @@media (max-width: 768px) {
+            .sidebar {
+                margin-left: -260px;
+            }
+
+                .sidebar.active {
+                    margin-left: 0;
+                }
+
+            .main-content {
+                margin-left: 0;
+            }
+        }
+
+        /* --- STYLE CHO TRANG LOGIN (FULLSCREEN) --- */
+        .login-layout-body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0d6efd 0%, #0dcaf0 100%); /* Nền Gradient đẹp mắt */
+        }
     </style>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
-        <div class="container">
-            <a class="navbar-brand" href="/">🔒 DocSecure System</a>
-            <div class="d-flex">
-                <button id="btnLogout" class="btn btn-outline-light btn-sm" style="display:none;" onclick="logout()">Đăng xuất</button>
+@{
+        // Kiểm tra xem trang hiện tại có phải là Login hay Register không
+        var currentPage = ViewContext.RouteData.Values["page"]?.ToString().ToLower() ?? "";
+        var isAuthPage = currentPage.Contains("login") || currentPage.Contains("register");
+}
+<body class="@(isAuthPage ? "login-layout-body" : "")">
+
+    @if (!isAuthPage)
+    {
+        <!-- ============================================== -->
+        <!-- GIAO DIỆN QUẢN TRỊ (SIDEBAR + MAIN CONTENT)    -->
+        <!-- ============================================== -->
+        <!-- 1. SIDEBAR -->
+        <div class="sidebar d-flex flex-column">
+            <div class="sidebar-header">
+                <h4 class="mb-0 fw-bold text-primary"><i class="bi bi-shield-lock-fill"></i> DocSecure</h4>
+            </div>
+
+            <!-- Thông tin User -->
+            <div class="user-panel mt-3">
+                <div class="fs-4"><i class="bi bi-person-circle"></i></div>
+                <div style="overflow: hidden;">
+                    <div class="fw-bold text-truncate" id="layoutUserName" style="max-width: 140px;">Đang tải...</div>
+                    <small class="text-success" id="layoutUserRole"><i class="bi bi-circle-fill" style="font-size: 8px;"></i> Online</small>
+                </div>
+            </div>
+
+            <!-- Menu -->
+            <div class="sidebar-menu flex-grow-1">
+                <a href="/DocumentManagement" class="sidebar-link @(currentPage.Contains("document") ? "active" : "")">
+                    <i class="bi bi-files"></i> Quản lý văn bản
+                </a>
+
+                <a href="/DepartmentManagement" class="sidebar-link d-none admin-only @(currentPage.Contains("department") ? "active" : "")">
+                    <i class="bi bi-building-gear"></i> Quản lý phòng ban
+                </a>
+
+                <a href="#" class="sidebar-link">
+                    <i class="bi bi-gear"></i> Cài đặt hệ thống
+                </a>
+            </div>
+
+            <!-- Nút Đăng xuất -->
+            <div class="p-3 border-top border-secondary">
+                <button onclick="layoutLogout()" class="btn btn-danger w-100">
+                    <i class="bi bi-box-arrow-left"></i> Đăng xuất
+                </button>
             </div>
         </div>
-    </nav>
 
-    <div class="container">
-        @RenderBody()
-    </div>
+        <!-- 2. MAIN CONTENT -->
+        <div class="main-content">
+            <!-- Topbar Mobile -->
+            <nav class="navbar navbar-light bg-white shadow-sm mb-4 d-md-none rounded">
+                <div class="container-fluid">
+                    <button class="btn btn-outline-primary" id="sidebarToggle">
+                        <i class="bi bi-list"></i> Menu
+                    </button>
+                </div>
+            </nav>
+
+            <main role="main" class="pb-3">
+                @RenderBody()
+            </main>
+        </div>
+    }
+    else
+    {
+        <!-- ============================================== -->
+        <!-- GIAO DIỆN ĐĂNG NHẬP (CHỈ HIỆN CONTENT)         -->
+        <!-- ============================================== -->
+        <main role="main" class="container">
+            @RenderBody()
+        </main>
+    }
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Hàm kiểm tra login
-        function checkAuth() {
-            const token = localStorage.getItem('token');
-            if (!token && window.location.pathname !== '/Login') {
+        // --- LOGIC LAYOUT CHUNG ---
+        const layoutToken = localStorage.getItem('token');
+        const isAuthPage = @(isAuthPage.ToString().ToLower()); // Biến từ C# -> JS
+
+        if (layoutToken) {
+            try {
+                const payload = JSON.parse(atob(layoutToken.split('.')[1]));
+                const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+                const name = payload.unique_name || payload.name || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || payload.email || 'User';
+
+                // Chỉ cập nhật giao diện nếu đang ở trang Quản trị (có element layoutUserName)
+                const nameEl = document.getElementById('layoutUserName');
+                const roleEl = document.getElementById('layoutUserRole');
+
+                if (nameEl && roleEl) {
+                    nameEl.innerText = name;
+                    roleEl.innerHTML = role === 'Admin'
+                        ? '<i class="bi bi-circle-fill text-warning" style="font-size: 8px;"></i> Quản trị viên'
+                        : '<i class="bi bi-circle-fill text-success" style="font-size: 8px;"></i> Nhân viên';
+
+                    if (role === 'Admin') {
+                        document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('d-none'));
+                    }
+                }
+            } catch (e) { console.error(e); }
+        } else {
+            // Nếu không có token và KHÔNG phải trang Login/Register thì đá về Login
+            if (!isAuthPage) {
                 window.location.href = '/Login';
-            }
-            if (token) {
-                document.getElementById('btnLogout').style.display = 'block';
             }
         }
 
-        // Hàm đăng xuất
-        function logout() {
-            localStorage.removeItem('token');
-            window.location.href = '/Login';
+        function layoutLogout() {
+            if(confirm('Đăng xuất khỏi hệ thống?')) {
+                localStorage.removeItem('token');
+                window.location.href = '/Login';
+            }
+        }
+
+        const toggleBtn = document.getElementById('sidebarToggle');
+        if(toggleBtn){
+            toggleBtn.addEventListener('click', () => {
+                document.querySelector('.sidebar').classList.toggle('active');
+            });
         }
     </script>
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

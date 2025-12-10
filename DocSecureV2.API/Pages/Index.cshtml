@@ -1,328 +1,193 @@
 ﻿@page
 @{
     Layout = "Shared/_Layout";
+    ViewData["Title"] = "Tổng quan hệ thống";
 }
 
-<!-- PHẦN 1: CỤM NÚT ĐĂNG XUẤT & THÔNG TIN (FLOATING HEADER) -->
-<div id="userHeaderControls" class="d-flex align-items-center gap-3"
-     style="position: absolute; top: 7px; right: 20px; z-index: 9999; color: white;">
-
-    <div class="text-end d-none d-md-block">
-        <div class="fw-bold" style="font-size: 0.95rem; text-shadow: 0 1px 2px rgba(0,0,0,0.2);">
-            <i class="bi bi-person-circle"></i> <span id="displayUsername">...</span>
+<div class="container-fluid p-0">
+    <!-- HEADER -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <h3 class="fw-bold text-primary">👋 Xin chào, <span id="dashUserName">User</span>!</h3>
+            <p class="text-muted">Chào mừng trở lại hệ thống quản lý văn bản DocSecure.</p>
         </div>
-        <div style="font-size: 0.75rem; opacity: 0.9;" id="displayRole">...</div>
     </div>
 
-    <div class="d-none d-md-block" style="border-left: 1px solid rgba(255,255,255,0.4); height: 25px;"></div>
+    <!-- HÀNG THỐNG KÊ (DASHBOARD CARDS) -->
+    <div class="row g-4 mb-4">
+        <!-- Card 1: Tổng văn bản -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-primary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Tổng số văn bản</h6>
+                            <h2 class="fw-bold mb-0" id="statTotalDocs">...</h2>
+                        </div>
+                        <i class="bi bi-file-earmark-text fs-1 opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-    <button class="btn btn-sm btn-light text-primary fw-bold shadow-sm" onclick="logout()">
-        <i class="bi bi-box-arrow-right"></i> Đăng xuất
-    </button>
-</div>
+        <!-- Card 2: Công khai -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-success text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Đã công bố</h6>
+                            <h2 class="fw-bold mb-0" id="statPublished">...</h2>
+                        </div>
+                        <i class="bi bi-check-circle fs-1 opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-<!-- PHẦN 2: NỘI DUNG CHÍNH -->
-<div class="row pt-2">
-    <!-- CỘT TRÁI: DANH SÁCH -->
-    <div class="col-md-8">
-        <div class="card p-3 shadow-sm border-0">
-            <h5 class="text-primary mb-3"><i class="bi bi-folder2-open"></i> Danh sách văn bản</h5>
-            <div class="table-responsive">
-                <table class="table table-hover mt-3 align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Tiêu đề</th>
-                            <th>Phòng ban</th>
-                            <th>Loại file</th>
-                            <th>Trạng thái</th>
-                            <!-- Giữ độ rộng đủ lớn cho 4 cột -->
-                            <th style="min-width: 320px;">Hành động</th>
-                        </tr>
-                    </thead>
-                    <tbody id="docTable">
-                        <!-- JS sẽ đổ dữ liệu vào đây -->
-                    </tbody>
-                </table>
+        <!-- Card 3: Nháp -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-warning text-dark">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-dark-50">Bản nháp</h6>
+                            <h2 class="fw-bold mb-0" id="statDraft">...</h2>
+                        </div>
+                        <i class="bi bi-pencil-square fs-1 opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 4: Phòng ban -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-info text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Phòng ban</h6>
+                            <h2 class="fw-bold mb-0">4</h2>
+                        </div>
+                        <i class="bi bi-building fs-1 opacity-50"></i>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- CỘT PHẢI: FORM UPLOAD / EDIT -->
-    <div class="col-md-4">
-        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
-            <h5 class="mb-3 text-primary" id="formTitle">⬆️ Upload Văn bản mới</h5>
-
-            <form id="uploadForm">
-                <input type="hidden" id="docId" value="0">
-
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Tiêu đề văn bản</label>
-                    <input type="text" id="docTitle" class="form-control" placeholder="Ví dụ: Báo cáo tháng..." required>
+    <!-- SECTION: SHORTCUTS & INFO -->
+    <div class="row">
+        <!-- Khối bên trái: Lối tắt -->
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-lightning-charge"></i> Truy cập nhanh</h5>
                 </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Phòng ban <small class="text-danger fst-italic" id="deptLockMsg"></small></label>
-                    <select id="docDept" class="form-select">
-                        <option value="Phòng IT">Phòng IT</option>
-                        <option value="Ban Quan Tri">Ban Quản Trị</option>
-                        <option value="Marketing">Marketing</option>
-                        <option value="Phong Nhan Su">Phòng Nhân Sự</option>
-                    </select>
+                <div class="card-body text-center py-5 d-flex flex-column justify-content-center align-items-center">
+                    <i class="bi bi-cloud-arrow-up text-primary mb-3" style="font-size: 3rem;"></i>
+                    <h5 class="fw-bold">Bạn cần xử lý văn bản ngay?</h5>
+                    <p class="text-muted mb-4">Truy cập vào trang quản lý để xem, sửa, xóa hoặc tải lên tài liệu mới.</p>
+                    <a href="/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
+                        <i class="bi bi-arrow-right-circle me-2"></i> Đi tới Quản lý văn bản
+                    </a>
                 </div>
+            </div>
+        </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Trạng thái</label>
-                    <select id="docStatus" class="form-select">
-                        <option value="Draft">Draft (Nháp)</option>
-                        <option value="Published">Published (Công khai)</option>
-                    </select>
+        <!-- Khối bên phải: Thông báo / Tin tức -->
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-bell"></i> Thông báo mới</h5>
                 </div>
+                <div class="card-body">
+                    <div class="alert alert-info border-0 shadow-sm mb-3">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            <strong>Hệ thống cập nhật</strong>
+                        </div>
+                        <small>Phiên bản V2.0 đã sẵn sàng với tính năng phân quyền Admin/User.</small>
+                    </div>
 
-                <div class="mb-3" id="fileUploadArea">
-                    <label class="form-label fw-bold">File đính kèm</label>
-                    <input type="file" id="docFile" class="form-control" required>
+                    <div class="alert alert-light border shadow-sm mb-3">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="bi bi-calendar-check me-2 text-warning"></i>
+                            <strong>Nhắc nhở</strong>
+                        </div>
+                        <small>Vui lòng hoàn thiện các văn bản đang ở trạng thái <b>Draft</b> trước cuối tháng.</small>
+                    </div>
                 </div>
-
-                <div class="mb-3 d-none p-3 bg-white border rounded text-center" id="editFileMessage">
-                    <i class="bi bi-lock-fill text-secondary" style="font-size: 1.5rem;"></i><br>
-                    <span class="text-muted fw-bold">File gốc được giữ nguyên</span><br>
-                    <small class="text-muted">Không được phép đổi file khi sửa thông tin.</small>
-                </div>
-
-                <div class="d-grid gap-2">
-                    <button type="submit" id="btnSubmit" class="btn btn-success fw-bold">
-                        <i class="bi bi-cloud-upload"></i> Upload & Lưu
-                    </button>
-
-                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">
-                        <i class="bi bi-x-circle"></i> Hủy bỏ
-                    </button>
-                </div>
-            </form>
+            </div>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        // 1. Auth Logic
-        function checkAuth() {
-            const token = localStorage.getItem('token');
-            if (!token) window.location.href = '/Login';
-        }
-        function logout() {
-            if (confirm('Bạn có chắc chắn muốn đăng xuất?')) {
-                localStorage.removeItem('token');
-                window.location.href = '/Login';
-            }
-        }
-
-        // 2. Init
-        checkAuth();
+        // 1. Kiểm tra đăng nhập
         const token = localStorage.getItem('token');
-        let userRole = '';
-        let userName = 'User';
+        if (!token) {
+            window.location.href = '/Login';
+        }
 
+        // 2. Hiển thị tên User từ Token
         if (token) {
             try {
                 const payload = JSON.parse(atob(token.split('.')[1]));
-                userRole = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-                userName = payload.unique_name || payload.name || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || payload.email || payload.sub || 'Người dùng';
-
-                if ((userName === 'User' || userName === 'Người dùng') && userRole === 'Admin') {
-                    userName = 'Administrator';
-                }
-
-                document.getElementById('displayUsername').innerText = userName;
-                document.getElementById('displayRole').innerText = userRole === 'Admin' ? 'Quản trị viên' : 'Nhân viên';
-            } catch (e) { console.error(e); }
-        }
-
-        loadDocs();
-
-        // 3. Load Data
-        async function loadDocs() {
-            try {
-                const res = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` } });
-                if (res.status === 401) { localStorage.removeItem('token'); window.location.href = '/Login'; return; }
-                if (!res.ok) return;
-
-                const docs = await res.json();
-                const tbody = document.getElementById('docTable');
-                tbody.innerHTML = '';
-
-                const previewableExts = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
-
-                docs.forEach(doc => {
-                    const deptName = doc.department || 'Chưa phân loại';
-                    const deptBadge = `<span class="badge bg-info text-dark">${deptName}</span>`;
-
-                    const fileName = doc.minioObjectName || "unknown.file";
-                    const extension = fileName.split('.').pop().toLowerCase();
-                    const isPreviewable = previewableExts.includes(extension);
-
-                    // SỬA: Thêm class w-100 để nút giãn đầy ô grid
-                    let viewBtn = isPreviewable
-                        ? `<a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info text-nowrap w-100" title="Xem"><i class="bi bi-eye"></i> Xem</a>`
-                        : `<button class="btn btn-sm btn-light border text-secondary text-nowrap w-100" disabled><i class="bi bi-eye-slash"></i> Ẩn</button>`;
-
-                    const downloadBtn = `<a href="${doc.downloadUrl}" class="btn btn-sm btn-primary text-nowrap w-100" title="Tải"><i class="bi bi-download"></i> Tải</a>`;
-
-                    const safeTitle = doc.title.replace(/'/g, "\\'");
-
-                    const editBtn = `
-                        <button class="btn btn-sm btn-warning text-nowrap w-100"
-                            onclick="enableEditMode('${doc.id}', '${safeTitle}', '${doc.department}', '${doc.status}')"
-                            title="Sửa">
-                            <i class="bi bi-pencil"></i> Sửa
-                        </button>`;
-
-                    let deleteBtn = '';
-                    if (userRole === 'Admin') {
-                        deleteBtn = `
-                            <button class="btn btn-sm btn-danger text-nowrap w-100"
-                                onclick="deleteDocument('${doc.id}', '${safeTitle}')"
-                                title="Xóa">
-                                <i class="bi bi-trash"></i> Xóa
-                            </button>`;
-                    }
-
-                    const statusBadge = doc.status === 'Published'
-                        ? '<span class="badge bg-success">Published</span>'
-                        : '<span class="badge bg-secondary">Draft</span>';
-
-                    // SỬA UI: Dùng CSS Grid để chia 4 cột đều nhau
-                    const row = `
-                        <tr>
-                            <td class="fw-bold">${doc.title}</td>
-                            <td>${deptBadge}</td>
-                            <td><span class="badge bg-light text-dark border">.${extension}</span></td>
-                            <td>${statusBadge}</td>
-                            <td>
-                                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;">
-                                    ${viewBtn}
-                                    ${editBtn}
-                                    ${downloadBtn}
-                                    ${deleteBtn}
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                    tbody.innerHTML += row;
-                });
-            } catch (err) { console.error(err); }
-        }
-
-        // 4. Delete
-        async function deleteDocument(id, title) {
-            if (!confirm(`⚠️ CẢNH BÁO: Xóa "${title}"?`)) return;
-            try {
-                const res = await fetch(`/api/Documents/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
-                if (res.ok) { alert('✅ Đã xóa!'); loadDocs(); }
-                else { const txt = await res.text(); alert(`Lỗi: ${txt}`); }
-            } catch (err) { alert('Lỗi kết nối!'); }
-        }
-
-        // 5. Edit
-        function enableEditMode(id, title, dept, status) {
-            document.getElementById('docId').value = id;
-            document.getElementById('docTitle').value = title;
-            document.getElementById('docStatus').value = status;
-
-            const deptSelect = document.getElementById('docDept');
-            const deptMsg = document.getElementById('deptLockMsg');
-            deptSelect.value = dept;
-
-            if (userRole !== 'Admin') {
-                deptSelect.disabled = true;
-                deptMsg.innerText = '(Chỉ Admin được sửa)';
-            } else {
-                deptSelect.disabled = false;
-                deptMsg.innerText = '';
+                // Tìm tên trong các claim phổ biến
+                const name = payload.unique_name || payload.name || payload.email || 'Người dùng';
+                document.getElementById('dashUserName').innerText = name;
+            } catch(e) {
+                console.error("Lỗi đọc tên user", e);
             }
-
-            document.getElementById('formTitle').innerHTML = '<i class="bi bi-pencil-square"></i> Cập nhật thông tin';
-            document.getElementById('formTitle').className = 'mb-3 text-warning';
-
-            const btnSubmit = document.getElementById('btnSubmit');
-            btnSubmit.innerHTML = '<i class="bi bi-save"></i> Lưu thay đổi';
-            btnSubmit.classList.replace('btn-success', 'btn-warning');
-
-            document.getElementById('fileUploadArea').classList.add('d-none');
-            document.getElementById('docFile').removeAttribute('required');
-            document.getElementById('editFileMessage').classList.remove('d-none');
-            document.getElementById('btnCancel').classList.remove('d-none');
-
-            document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
         }
 
-        // 6. Reset
-        function resetForm() {
-            document.getElementById('uploadForm').reset();
-            document.getElementById('docId').value = "0";
-            document.getElementById('docDept').disabled = false;
-            document.getElementById('deptLockMsg').innerText = '';
-
-            document.getElementById('formTitle').innerHTML = '⬆️ Upload Văn bản mới';
-            document.getElementById('formTitle').className = 'mb-3 text-primary';
-
-            const btnSubmit = document.getElementById('btnSubmit');
-            btnSubmit.innerHTML = '<i class="bi bi-cloud-upload"></i> Upload & Lưu';
-            btnSubmit.classList.replace('btn-warning', 'btn-success');
-
-            document.getElementById('fileUploadArea').classList.remove('d-none');
-            document.getElementById('docFile').setAttribute('required', '');
-            document.getElementById('editFileMessage').classList.add('d-none');
-            document.getElementById('btnCancel').classList.add('d-none');
-        }
-
-        // 7. Submit
-        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('btnSubmit');
-            const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ Đang xử lý...';
-
-            const docId = document.getElementById('docId').value;
-            const isUpdate = docId !== "0";
-
+        // 3. Load thống kê (Gọi API lấy danh sách rồi đếm)
+        async function loadStats() {
             try {
-                let url = '/api/Documents';
-                let method = 'POST';
-                let bodyData;
-                let headers = { 'Authorization': `Bearer ${token}` };
+                const res = await fetch('/api/Documents', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
 
-                if (isUpdate) {
-                    url = `/api/Documents/${docId}`;
-                    method = 'PUT';
-                    headers['Content-Type'] = 'application/json';
-                    bodyData = JSON.stringify({
-                        id: docId,
-                        title: document.getElementById('docTitle').value,
-                        department: document.getElementById('docDept').value,
-                        status: document.getElementById('docStatus').value
-                    });
-                } else {
-                    const formData = new FormData();
-                    formData.append('Title', document.getElementById('docTitle').value);
-                    formData.append('Department', document.getElementById('docDept').value);
-                    formData.append('Status', document.getElementById('docStatus').value);
-                    formData.append('File', document.getElementById('docFile').files[0]);
-                    bodyData = formData;
-                }
+                if(res.ok) {
+                    const docs = await res.json();
 
-                const res = await fetch(url, { method, headers, body: bodyData });
-                if (res.ok) {
-                    alert(isUpdate ? 'Cập nhật xong!' : 'Upload xong!');
-                    resetForm();
-                    loadDocs();
-                } else {
-                    const err = await res.text();
-                    alert(`Lỗi: ${err}`);
+                    // Tính toán số liệu
+                    const total = docs.length;
+                    const published = docs.filter(d => d.status === 'Published').length;
+                    const draft = docs.filter(d => d.status === 'Draft').length;
+
+                    // Hiển thị lên giao diện
+                    // Hiệu ứng đếm số (tùy chọn) hoặc gán trực tiếp
+                    animateValue("statTotalDocs", 0, total, 1000);
+                    animateValue("statPublished", 0, published, 1000);
+                    animateValue("statDraft", 0, draft, 1000);
                 }
-            } catch (err) { alert('Lỗi kết nối!'); }
-            finally { btn.disabled = false; btn.innerHTML = originalText; }
-        });
+            } catch(err) {
+                console.error("Lỗi tải thống kê", err);
+                document.getElementById('statTotalDocs').innerText = "0";
+            }
+        }
+
+        // Hàm hiệu ứng chạy số cho đẹp mắt
+        function animateValue(id, start, end, duration) {
+            if (start === end) return;
+            const range = end - start;
+            let current = start;
+            const increment = end > start ? 1 : -1;
+            const stepTime = Math.abs(Math.floor(duration / range));
+            const obj = document.getElementById(id);
+            const timer = setInterval(function() {
+                current += increment;
+                obj.innerHTML = current;
+                if (current == end) {
+                    clearInterval(timer);
+                }
+            }, stepTime);
+        }
+
+        // Chạy ngay khi tải trang
+        loadStats();
     </script>
 }

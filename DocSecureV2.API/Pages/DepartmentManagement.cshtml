@@ -1,0 +1,214 @@
+﻿@page
+@{
+    Layout = "Shared/_Layout";
+    ViewData["Title"] = "Quản lý phòng ban";
+}
+
+<div class="row pt-2">
+    <!-- CỘT TRÁI: DANH SÁCH PHÒNG BAN -->
+    <div class="col-md-8">
+        <div class="card p-3 shadow-sm border-0">
+            <h5 class="text-primary mb-3"><i class="bi bi-building"></i> Danh sách phòng ban</h5>
+            <div class="table-responsive">
+                <table class="table table-hover mt-3 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 50px;">ID</th>
+                            <th>Tên phòng ban</th>
+                            <th>Mô tả</th>
+                            <th style="width: 150px;">Hành động</th>
+                        </tr>
+                    </thead>
+                    <tbody id="deptTable">
+                        <!-- JS sẽ đổ dữ liệu vào đây -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- CỘT PHẢI: FORM THÊM / SỬA -->
+    <div class="col-md-4">
+        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
+            <h5 class="mb-3 text-primary" id="formTitle">➕ Thêm phòng ban mới</h5>
+
+            <form id="deptForm">
+                <input type="hidden" id="deptId" value="0">
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Tên phòng ban</label>
+                    <input type="text" id="deptName" class="form-control" placeholder="Ví dụ: Phòng Kế Toán" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
+                    <textarea id="deptDesc" class="form-control" rows="3" placeholder="Mô tả chức năng nhiệm vụ..."></textarea>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" id="btnSubmit" class="btn btn-primary fw-bold">
+                        <i class="bi bi-save"></i> Lưu thông tin
+                    </button>
+
+                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">
+                        <i class="bi bi-x-circle"></i> Hủy bỏ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const token = localStorage.getItem('token');
+
+        // 1. KIỂM TRA QUYỀN ADMIN (BẮT BUỘC)
+        if (!token) {
+            window.location.href = '/Login';
+        } else {
+            try {
+                const payload = JSON.parse(atob(token.split('.')[1]));
+                const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+
+                if (role !== 'Admin') {
+                    alert('⛔ BẠN KHÔNG CÓ QUYỀN TRUY CẬP TRANG NÀY!');
+                    window.location.href = '/'; // Đá về trang chủ
+                }
+            } catch (e) {
+                console.error(e);
+                window.location.href = '/Login';
+            }
+        }
+
+        loadDepts();
+
+        // 2. TẢI DANH SÁCH
+        async function loadDepts() {
+            try {
+                const res = await fetch('/api/Departments', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.status === 401) { localStorage.removeItem('token'); window.location.href = '/Login'; return; }
+                if (!res.ok) return;
+
+                const depts = await res.json();
+                const tbody = document.getElementById('deptTable');
+                tbody.innerHTML = '';
+
+                depts.forEach(d => {
+                    const row = `
+                        <tr>
+                            <td><span class="badge bg-secondary">${d.id}</span></td>
+                            <td class="fw-bold text-primary">${d.name}</td>
+                            <td class="text-muted small">${d.description || '-'}</td>
+                            <td>
+                                <button class="btn btn-sm btn-warning me-1" onclick="editDept(${d.id}, '${d.name}', '${d.description || ''}')">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-danger" onclick="deleteDept(${d.id}, '${d.name}')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += row;
+                });
+            } catch (err) { console.error(err); }
+        }
+
+        // 3. THÊM HOẶC SỬA
+        document.getElementById('deptForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmit');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Đang xử lý...';
+
+            const id = document.getElementById('deptId').value;
+            const name = document.getElementById('deptName').value;
+            const desc = document.getElementById('deptDesc').value;
+            const isUpdate = id !== "0";
+
+            try {
+                const url = isUpdate ? `/api/Departments/${id}` : '/api/Departments';
+                const method = isUpdate ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ id: id, name: name, description: desc })
+                });
+
+                if (res.ok) {
+                    alert('✅ Thành công!');
+                    resetForm();
+                    loadDepts();
+                } else {
+                    const txt = await res.text();
+                    alert('❌ Lỗi: ' + txt);
+                }
+            } catch (err) {
+                alert('Lỗi kết nối server');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        });
+
+        // 4. XÓA
+        async function deleteDept(id, name) {
+            if (!confirm(`⚠️ CẢNH BÁO: Bạn có chắc muốn xóa phòng "${name}"?\nNếu phòng ban này đang có nhân viên hoặc văn bản, việc xóa có thể bị từ chối.`)) return;
+
+            try {
+                const res = await fetch(`/api/Departments/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.ok) {
+                    alert('✅ Đã xóa thành công!');
+                    loadDepts();
+                } else {
+                    const txt = await res.text();
+                    alert('❌ Không thể xóa: ' + txt);
+                }
+            } catch (err) { alert('Lỗi kết nối server'); }
+        }
+
+        // 5. CHẾ ĐỘ SỬA
+        function editDept(id, name, desc) {
+            document.getElementById('deptId').value = id;
+            document.getElementById('deptName').value = name;
+            document.getElementById('deptDesc').value = desc;
+
+            document.getElementById('formTitle').innerText = '✏️ Cập nhật phòng ban';
+            document.getElementById('formTitle').className = 'mb-3 text-warning';
+
+            const btn = document.getElementById('btnSubmit');
+            btn.innerHTML = '<i class="bi bi-save"></i> Lưu thay đổi';
+            btn.classList.replace('btn-primary', 'btn-warning');
+
+            document.getElementById('btnCancel').classList.remove('d-none');
+        }
+
+        // 6. RESET FORM
+        function resetForm() {
+            document.getElementById('deptForm').reset();
+            document.getElementById('deptId').value = "0";
+
+            document.getElementById('formTitle').innerText = '➕ Thêm phòng ban mới';
+            document.getElementById('formTitle').className = 'mb-3 text-primary';
+
+            const btn = document.getElementById('btnSubmit');
+            btn.innerHTML = '<i class="bi bi-save"></i> Lưu thông tin';
+            btn.classList.replace('btn-warning', 'btn-primary');
+
+            document.getElementById('btnCancel').classList.add('d-none');
+        }
+    </script>
+}
