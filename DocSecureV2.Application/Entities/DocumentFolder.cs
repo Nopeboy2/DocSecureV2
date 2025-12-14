@@ -12,14 +12,28 @@ namespace DocSecureV2.Domain.Entities
 
         [Required]
         [MaxLength(100)]
-        public string Name { get; set; } = string.Empty; // Tên kho
+        public string Name { get; set; } = string.Empty;
 
-        [MaxLength(20)]
-        public string? Code { get; set; } // Mã kho (VD: IT_DOCS)
+        [MaxLength(50)]
+        public string Code { get; set; } = string.Empty; // Mã kho (tự sinh từ tên)
 
         [MaxLength(500)]
-        public string? Description { get; set; } // Mô tả kho
+        public string? Description { get; set; }
 
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        // --- CÁC TRƯỜNG LIÊN KẾT (QUAN TRỌNG) ---
+
+        // Người tạo kho (Để biết ai là chủ sở hữu)
+        public Guid CreatedBy { get; set; }
+        [ForeignKey("CreatedBy")]
+        public User? Creator { get; set; }
+
+        // Kho thuộc phòng ban nào (Để phân loại hiển thị)
+        public int DepartmentId { get; set; }
+        [ForeignKey("DepartmentId")]
+        public Department? Department { get; set; }
+
+        // -------------------------------------------
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow.AddHours(7);
     }
 }

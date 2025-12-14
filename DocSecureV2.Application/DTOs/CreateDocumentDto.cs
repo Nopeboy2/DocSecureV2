@@ -17,5 +17,6 @@ namespace DocSecureV2.Application.DTOs
 
         [Required(ErrorMessage = "Vui lòng chọn file đính kèm")]
         public IFormFile File { get; set; }
+        public int? FolderId { get; set; }
     }
 }
