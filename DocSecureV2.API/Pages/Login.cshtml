@@ -1,66 +1,176 @@
 ﻿@page
 @{
     Layout = "Shared/_Layout";
+    ViewData["Title"] = "Đăng nhập";
 }
 
-<div class="row justify-content-center mt-5">
-    <div class="col-md-4">
-        <div class="card p-4">
-            <h3 class="text-center mb-4">Đăng Nhập</h3>
-            <div id="errorAlert" class="alert alert-danger d-none"></div>
+<!-- TÙY CHỈNH CSS RIÊNG CHO TRANG LOGIN -->
+<style>
+    /* 1. Thay nền xanh bằng hình ảnh văn phòng hiện đại */
+    .login-layout-body {
+        /* Hình ảnh chủ đề Business & Documents: Bàn làm việc với laptop và tài liệu */
+        background: url('https://images.unsplash.com/photo-1450101499163-c8848c66ca85?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed !important;
+        background-size: cover !important;
+        position: relative;
+    }
 
-            <form id="loginForm">
-                <div class="mb-3">
-                    <label class="form-label">Email</label>
-                    <input type="email" id="email" class="form-control" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Mật khẩu</label>
-                    <input type="password" id="password" class="form-control" required>
-                </div>
-                <button type="submit" class="btn btn-primary w-100">Đăng nhập</button>
-                <div class="mt-3 text-center">
-                    <div class="d-flex justify-content-between mt-3">
-                        <a href="/ForgotPassword" class="text-decoration-none">Quên mật khẩu?</a>
-                        <a href="/Register" class="text-decoration-none fw-bold">Đăng ký mới</a>
-                    </div>
-                </div>
-            </form>
+        /* Lớp phủ màu tối để làm nổi bật form */
+        .login-layout-body::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5); /* Tăng độ tối lên 50% để chữ rõ hơn trên nền sáng */
+            z-index: -1;
+        }
+
+    /* 2. Hiệu ứng kính mờ (Glassmorphism) cho Card */
+    .login-card {
+        background: rgba(255, 255, 255, 0.95) !important;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
+    }
+
+    /* Input đẹp hơn */
+    .form-control-lg {
+        font-size: 0.95rem;
+    }
+
+    .input-group-text {
+        background-color: #fff;
+    }
+</style>
+
+<!-- Sử dụng Card đẹp, thêm mx-auto để căn giữa tuyệt đối -->
+<div class="card border-0 rounded-4 login-card mx-auto" style="width: 100%; max-width: 420px;">
+    <div class="card-body p-5">
+        <div class="text-center mb-4">
+            <div class="mb-3">
+                <span class="bg-primary bg-opacity-10 text-primary rounded-circle p-3 d-inline-flex">
+                    <i class="bi bi-shield-lock-fill fs-2"></i>
+                </span>
+            </div>
+            <h4 class="fw-bold text-dark">DocSecure Login</h4>
+            <p class="text-muted small">Hệ thống quản lý văn bản nội bộ</p>
         </div>
+
+        <!-- Khu vực thông báo lỗi -->
+        <div id="errorAlert" class="alert alert-danger d-none text-center p-2 small border-0 bg-danger bg-opacity-10 text-danger mb-3 rounded-3"></div>
+
+        <form id="loginForm">
+            <div class="mb-3">
+                <label class="form-label fw-bold small text-secondary">EMAIL</label>
+                <div class="input-group">
+                    <span class="input-group-text border-end-0 text-muted"><i class="bi bi-envelope"></i></span>
+                    <input type="email" id="email" class="form-control form-control-lg border-start-0 ps-0 shadow-none" placeholder="name@example.com" required>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label fw-bold small text-secondary">MẬT KHẨU</label>
+                <div class="input-group">
+                    <span class="input-group-text border-end-0 text-muted"><i class="bi bi-key"></i></span>
+                    <input type="password" id="password" class="form-control form-control-lg border-start-0 border-end-0 ps-0 shadow-none" placeholder="••••••••" required>
+                    <button class="btn btn-outline-secondary border-start-0 bg-white border-color-inherit" type="button" onclick="togglePasswordVisibility()" style="border-color: #dee2e6;">
+                        <i class="bi bi-eye" id="togglePasswordIcon"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="d-grid gap-2 mb-4">
+                <button type="submit" id="btnLogin" class="btn btn-primary btn-lg fw-bold shadow-sm">
+                    <span id="btnText">Đăng nhập</span>
+                    <span id="btnSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                </button>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <a href="/ForgotPassword" class="text-decoration-none small text-muted">Quên mật khẩu?</a>
+                <a href="/Register" class="text-decoration-none small fw-bold">Đăng ký tài khoản</a>
+            </div>
+        </form>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        // Khi vào trang Login thì xóa token cũ đi
+        // 1. Dọn dẹp token cũ để tránh lỗi
         localStorage.removeItem('token');
+
+        // 2. Hàm ẩn hiện mật khẩu
+        function togglePasswordVisibility() {
+            const passwordInput = document.getElementById('password');
+            const icon = document.getElementById('togglePasswordIcon');
+
+            if (passwordInput.type === 'password') {
+                passwordInput.type = 'text';
+                icon.classList.remove('bi-eye');
+                icon.classList.add('bi-eye-slash');
+            } else {
+                passwordInput.type = 'password';
+                icon.classList.remove('bi-eye-slash');
+                icon.classList.add('bi-eye');
+            }
+        }
 
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+
+            const btn = document.getElementById('btnLogin');
+            const btnText = document.getElementById('btnText');
+            const btnSpinner = document.getElementById('btnSpinner');
+            const errorAlert = document.getElementById('errorAlert');
+
+            // Hiệu ứng Loading
+            btn.disabled = true;
+            btnText.innerText = 'Đang xử lý...';
+            btnSpinner.classList.remove('d-none');
+            errorAlert.classList.add('d-none'); // Ẩn lỗi cũ
+
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
 
             try {
-                // Gọi API Login
-                const response = await fetch('/api/Auth/login', {
+                // Gọi API
+                const res = await fetch('/api/Auth/Login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password })
                 });
 
-                if (response.ok) {
-                    const data = await response.json();
-                    // LƯU TOKEN VÀO STORAGE
+                if (res.ok) {
+                    const data = await res.json();
+
+                    // Lưu Token
                     localStorage.setItem('token', data.token);
-                    // Chuyển hướng sang trang chủ
-                    window.location.href = '/Index';
+
+                    // Chuyển hướng về Trang chủ (Dashboard)
+                    // Lưu ý: Trang Index mặc định đường dẫn là '/'
+                    window.location.href = '/';
                 } else {
-                    document.getElementById('errorAlert').innerText = "Sai tài khoản hoặc mật khẩu!";
-                    document.getElementById('errorAlert').classList.remove('d-none');
+                    // Xử lý lỗi hiển thị
+                    let msg = "Sai tài khoản hoặc mật khẩu!";
+                    try {
+                        const text = await res.text();
+                        // Nếu server trả về text lỗi cụ thể, hiển thị nó (bỏ dấu ngoặc kép nếu có)
+                        if (text) msg = text.replace(/['"]+/g, '');
+                    } catch {}
+
+                    errorAlert.innerText = msg;
+                    errorAlert.classList.remove('d-none');
                 }
             } catch (err) {
                 console.error(err);
-                alert("Lỗi kết nối server");
+                errorAlert.innerText = "Lỗi kết nối đến máy chủ!";
+                errorAlert.classList.remove('d-none');
+            } finally {
+                // Reset nút bấm
+                btn.disabled = false;
+                btnText.innerText = 'Đăng nhập';
+                btnSpinner.classList.add('d-none');
             }
         });
     </script>
