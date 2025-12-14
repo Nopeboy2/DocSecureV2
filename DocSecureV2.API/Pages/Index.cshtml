@@ -1,175 +1,207 @@
 ﻿@page
 @{
     Layout = "Shared/_Layout";
+    ViewData["Title"] = "Tổng quan hệ thống";
 }
 
-<div class="row">
-    <div class="col-md-8">
-        <div class="card p-3 shadow-sm">
-            <h4 class="text-primary">📂 Danh sách văn bản</h4>
-            <table class="table table-hover mt-3 align-middle">
-                <thead class="table-light">
-                    <tr>
-                        <th>Tiêu đề</th>
-                        <th>Phòng ban</th>
-                        <th>Loại file</th>
-                        <th>Trạng thái</th>
-                        <th>Hành động</th>
-                    </tr>
-                </thead>
-                <tbody id="docTable">
-                </tbody>
-            </table>
+<div class="container-fluid p-0">
+    <!-- HEADER -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <h3 class="fw-bold text-primary">👋 Xin chào, <span id="dashUserName">User</span>!</h3>
+            <p class="text-muted">Chào mừng trở lại hệ thống quản lý văn bản DocSecure.</p>
         </div>
     </div>
 
-    <div class="col-md-4">
-        <div class="card p-3 bg-light shadow-sm">
-            <h5 class="mb-3">⬆️ Upload Văn bản mới</h5>
-            <form id="uploadForm">
-                <div class="mb-3">
-                    <label class="form-label">Tiêu đề văn bản</label>
-                    <input type="text" id="docTitle" class="form-control" placeholder="Ví dụ: Báo cáo tháng..." required>
+    <!-- HÀNG THỐNG KÊ (DASHBOARD CARDS) -->
+    <div class="row g-4 mb-4">
+        <!-- Card 1: Tổng văn bản -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-primary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Tổng số văn bản</h6>
+                            <h2 class="fw-bold mb-0" id="statTotalDocs">...</h2>
+                        </div>
+                        <i class="bi bi-file-earmark-text fs-1 opacity-50"></i>
+                    </div>
                 </div>
+            </div>
+        </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Trạng thái</label>
-                    <select id="docStatus" class="form-select">
-                        <option value="Draft">Draft (Nháp - Chỉ mình thấy)</option>
-                        <option value="Published">Published (Công khai cho phòng)</option>
-                    </select>
+        <!-- Card 2: Công khai -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-success text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Đã công bố</h6>
+                            <h2 class="fw-bold mb-0" id="statPublished">...</h2>
+                        </div>
+                        <i class="bi bi-check-circle fs-1 opacity-50"></i>
+                    </div>
                 </div>
+            </div>
+        </div>
 
-                <div class="mb-3">
-                    <label class="form-label">File đính kèm</label>
-                    <input type="file" id="docFile" class="form-control" required>
+        <!-- Card 3: Nháp -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-warning text-dark">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-dark-50">Bản nháp</h6>
+                            <h2 class="fw-bold mb-0" id="statDraft">...</h2>
+                        </div>
+                        <i class="bi bi-pencil-square fs-1 opacity-50"></i>
+                    </div>
                 </div>
+            </div>
+        </div>
 
-                <button type="submit" class="btn btn-success w-100">
-                    <i class="bi bi-cloud-upload"></i> Upload & Lưu
-                </button>
-            </form>
+        <!-- Card 4: Phòng ban -->
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100 bg-info text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="text-white-50">Phòng ban</h6>
+                            <h2 class="fw-bold mb-0" id="statDepts">...</h2>
+                        </div>
+                        <i class="bi bi-building fs-1 opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION: SHORTCUTS -->
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-lightning-charge"></i> Truy cập nhanh</h5>
+                </div>
+                <div class="card-body text-center py-5 d-flex flex-column justify-content-center align-items-center">
+                    <i class="bi bi-cloud-arrow-up text-primary mb-3" style="font-size: 3rem;"></i>
+                    <h5 class="fw-bold">Bạn cần xử lý văn bản ngay?</h5>
+                    <p class="text-muted mb-4">Truy cập vào trang quản lý để xem, sửa, xóa hoặc tải lên tài liệu mới.</p>
+
+                    <!-- Đường dẫn trỏ đúng vào thư mục Document -->
+                    <a href="/Document/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
+                        <i class="bi bi-arrow-right-circle me-2"></i> Đi tới Quản lý văn bản
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-bell"></i> Thông báo mới</h5>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info border-0 shadow-sm mb-3">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            <strong>Hệ thống cập nhật</strong>
+                        </div>
+                        <small>Phiên bản V2.0 đã sẵn sàng với tính năng phân quyền Admin/User.</small>
+                    </div>
+
+                    <div class="alert alert-light border shadow-sm mb-3">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="bi bi-calendar-check me-2 text-warning"></i>
+                            <strong>Nhắc nhở</strong>
+                        </div>
+                        <small>Vui lòng hoàn thiện các văn bản đang ở trạng thái <b>Draft</b> trước cuối tháng.</small>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        checkAuth(); // Kiểm tra login
         const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/Login';
 
-        // 1. HÀM TẢI DANH SÁCH
-        async function loadDocs() {
+        // --- HÀM GIẢI MÃ TOKEN (FIX LỖI FONT TIẾNG VIỆT) ---
+        function parseJwt(token) {
             try {
-                const res = await fetch('/api/Documents', {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
-                if (res.status === 401) return logout();
-                // --- THÊM ĐOẠN NÀY ĐỂ DEBUG ---
-                if (!res.ok) {
-                    console.error("Lỗi API:", res.status);
-                    return;
-                }
-                //
-                const docs = await res.json();
-                console.log("Dữ liệu nhận được:", docs);
-                const tbody = document.getElementById('docTable');
-                tbody.innerHTML = '';
-
-                // Danh sách các đuôi file trình duyệt xem được
-                const previewableExts = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
-
-                docs.forEach(doc => {
-                    // 1. Xử lý tên phòng ban (Màu sắc cho đẹp)
-                    const deptName = doc.departmentName || 'Chưa phân loại';
-                    const deptBadge = `<span class="badge bg-info text-dark">${deptName}</span>`;
-
-                    // 2. Xử lý loại file
-                    const fileName = doc.minioObjectName || "unknown.file";
-                    const extension = doc.minioObjectName.split('.').pop().toLowerCase();
-                    const isPreviewable = previewableExts.includes(extension);
-
-                    // 3. Xử lý nút hành động
-                    let actionHtml = '';
-
-                    if (isPreviewable) {
-                        // Nếu xem được -> Hiện nút Xem
-                        actionHtml = `
-                            <a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info me-1" title="Xem trước">
-                                👁️ Xem
-                            </a>`;
-                    } else {
-                        // Nếu không xem được -> Hiện badge thông báo
-                        actionHtml = `
-                            <span class="badge bg-light text-secondary border me-1">
-                                🚫 Tải để xem
-                            </span>`;
-                    }
-
-                    // Nút Tải về luôn hiện
-                    actionHtml += `<a href="${doc.downloadUrl}" class="btn btn-sm btn-primary" title="Tải về máy">⬇️ Tải</a>`;
-
-                    // 4. Badge trạng thái
-                    const statusBadge = doc.status === 'Published'
-                        ? '<span class="badge bg-success">Published</span>'
-                        : '<span class="badge bg-secondary">Draft</span>';
-
-                    // 5. Render dòng HTML
-                    const row = `
-                        <tr>
-                            <td class="fw-bold">${doc.title}</td>
-                            <td>${deptBadge}</td>
-                            <td><span class="badge bg-light text-dark border">.${extension}</span></td>
-                            <td>${statusBadge}</td>
-                            <td>${actionHtml}</td>
-                        </tr>
-                    `;
-                    tbody.innerHTML += row;
-                });
-            } catch (err) {
-                console.error(err);
+                var base64Url = token.split('.')[1];
+                var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                var jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+                return JSON.parse(jsonPayload);
+            } catch (e) {
+                return null;
             }
         }
 
-        // 2. XỬ LÝ UPLOAD FORM
-        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        // --- HIỂN THỊ TÊN USER ---
+        if (token) {
+            const payload = parseJwt(token);
+            if (payload) {
+                // Ưu tiên unique_name (nơi chứa FullName tiếng Việt), sau đó đến các trường khác
+                const name = payload.unique_name
+                          || payload.name
+                          || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
+                          || payload.email
+                          || 'User';
 
-            const btn = e.target.querySelector('button');
-            const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ Đang upload...';
-
-            const formData = new FormData();
-            formData.append('Title', document.getElementById('docTitle').value);
-            formData.append('Status', document.getElementById('docStatus').value);
-            formData.append('File', document.getElementById('docFile').files[0]);
-
-            try {
-                const res = await fetch('/api/Documents', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}` },
-                    body: formData
-                });
-
-                if (res.ok) {
-                    alert('Upload thành công!');
-                    document.getElementById('uploadForm').reset();
-                    loadDocs(); // Tải lại danh sách ngay lập tức
-                } else {
-                    alert('Upload thất bại! Vui lòng thử lại.');
-                }
-            } catch (err) {
-                console.error(err);
-                alert('Lỗi kết nối server');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
+                document.getElementById('dashUserName').innerText = name;
             }
-        });
+        }
 
-        // Chạy ngay khi vào trang
-        loadDocs();
+        // --- TẢI THỐNG KÊ ---
+        async function loadStats() {
+            try {
+                // 1. Thống kê Văn bản
+                const resDocs = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` } });
+                if(resDocs.ok) {
+                    const docs = await resDocs.json();
+                    const total = docs.length;
+                    const published = docs.filter(d => d.status === 'Published').length;
+                    const draft = docs.filter(d => d.status === 'Draft').length;
+
+                    animateValue("statTotalDocs", 0, total, 1000);
+                    animateValue("statPublished", 0, published, 1000);
+                    animateValue("statDraft", 0, draft, 1000);
+                }
+
+                // 2. Thống kê Phòng ban
+                const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                if(resDepts.ok) {
+                    const depts = await resDepts.json();
+                    document.getElementById('statDepts').innerText = depts.length;
+                } else {
+                    document.getElementById('statDepts').innerText = "-";
+                }
+            } catch(err) { console.error(err); }
+        }
+
+        function animateValue(id, start, end, duration) {
+            if (start === end) {
+                document.getElementById(id).innerHTML = end;
+                return;
+            }
+            const range = end - start;
+            let current = start;
+            const increment = end > start ? 1 : -1;
+            const stepTime = Math.abs(Math.floor(duration / range));
+            const obj = document.getElementById(id);
+
+            const timer = setInterval(function() {
+                current += increment;
+                obj.innerHTML = current;
+                if (current == end) clearInterval(timer);
+            }, stepTime);
+        }
+
+        loadStats();
     </script>
 }

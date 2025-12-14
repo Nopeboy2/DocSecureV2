@@ -1,45 +1,63 @@
 ﻿@page
 @{
     Layout = "Shared/_Layout";
+    ViewData["Title"] = "Đăng ký tài khoản";
 }
 
 <div class="row justify-content-center mt-5">
     <div class="col-md-5">
-        <div class="card p-4 shadow">
-            <h3 class="text-center mb-3">📝 Đăng Ký Tài Khoản</h3>
+        <div class="card p-4 shadow border-0 rounded-3">
+            <h3 class="text-center mb-3 text-success fw-bold">📝 Đăng Ký Tài Khoản</h3>
 
             <form id="registerForm" novalidate>
 
                 <div class="mb-3">
-                    <label class="form-label">Họ và Tên</label>
+                    <label class="form-label fw-bold">Họ và Tên</label>
                     <input type="text" id="fullName" class="form-control" placeholder="Nhập họ tên..." required>
                     <div class="invalid-feedback" id="error_fullName"></div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Email</label>
+                    <label class="form-label fw-bold">Email</label>
                     <input type="email" id="email" class="form-control" placeholder="vidu@gmail.com" required>
                     <div class="invalid-feedback" id="error_email"></div>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Mật khẩu</label>
-                    <input type="password" id="password" class="form-control" placeholder="Tối thiểu 6 ký tự..." required>
-                    <div class="invalid-feedback" id="error_password"></div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Mật khẩu</label>
+                        <div class="input-group has-validation">
+                            <input type="password" id="password" class="form-control" placeholder="6+ ký tự" required>
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password', this)">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                            <div class="invalid-feedback" id="error_password"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Nhập lại MK</label>
+                        <div class="input-group has-validation">
+                            <input type="password" id="confirmPassword" class="form-control" required>
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('confirmPassword', this)">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                            <div class="invalid-feedback" id="error_confirmPassword"></div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Phòng ban</label>
-                    <select id="departmentId" class="form-select">
-                        <option value="1">Phòng IT (ID: 1)</option>
-                        <option value="2">Phòng Nhân Sự (ID: 2)</option>
+                    <label class="form-label fw-bold">Phòng ban</label>
+                    <select id="department" class="form-select" required>
+                        <option value="">-- Đang tải danh sách... --</option>
                     </select>
+                    <div class="invalid-feedback" id="error_department">Vui lòng chọn phòng ban.</div>
                 </div>
 
-                <button type="submit" class="btn btn-success w-100">Đăng Ký Ngay</button>
+                <button type="submit" id="btnRegister" class="btn btn-success w-100 fw-bold">Đăng Ký Ngay</button>
 
                 <div class="mt-3 text-center">
-                    <a href="/Login" class="text-decoration-none">Đã có tài khoản? Đăng nhập</a>
+                    <a href="/Login" class="text-decoration-none">Đã có tài khoản? <span class="fw-bold">Đăng nhập</span></a>
                 </div>
             </form>
         </div>
@@ -48,32 +66,98 @@
 
 @section Scripts {
     <script>
-        // Hàm hiển thị lỗi đỏ
-        function showError(elementId, message) {
-            const input = document.getElementById(elementId);
-            const errorDiv = document.getElementById('error_' + elementId);
+        // 1. Hàm bật/tắt hiển thị mật khẩu
+        function togglePassword(fieldId, btn) {
+            const input = document.getElementById(fieldId);
+            const icon = btn.querySelector('i');
 
-            if (input && errorDiv) {
-                input.classList.add('is-invalid'); // Kích hoạt viền đỏ của Bootstrap
-                errorDiv.innerText = message;      // Hiện nội dung lỗi
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.remove('bi-eye');
+                icon.classList.add('bi-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.remove('bi-eye-slash');
+                icon.classList.add('bi-eye');
             }
         }
 
-        // Hàm xóa lỗi cũ
+        // 2. Tải danh sách phòng ban từ API
+        loadDepartments();
+
+        async function loadDepartments() {
+            const select = document.getElementById('department');
+            try {
+                const res = await fetch('/api/Departments');
+
+                if (res.ok) {
+                    const depts = await res.json();
+                    select.innerHTML = '<option value="">-- Chọn phòng ban --</option>';
+
+                    depts.forEach(d => {
+                        const name = d.name || d.Name;
+                        if (name === 'Ban Quan Tri' || name === 'Ban Quản Trị') return;
+
+                        const opt = document.createElement('option');
+                        opt.value = name;
+                        opt.text = name;
+                        select.appendChild(opt);
+                    });
+                } else {
+                    select.innerHTML = '<option value="">Lỗi tải dữ liệu</option>';
+                }
+            } catch (err) {
+                console.error(err);
+                select.innerHTML = '<option value="">Lỗi kết nối</option>';
+            }
+        }
+
+        // --- CÁC HÀM XỬ LÝ GIAO DIỆN ---
+        function showError(elementId, message) {
+            const input = document.getElementById(elementId);
+            const errorDiv = document.getElementById('error_' + elementId);
+            if (input) {
+                input.classList.add('is-invalid');
+                if (errorDiv) errorDiv.innerText = message;
+            }
+        }
+
         function clearErrors() {
-            document.querySelectorAll('.form-control').forEach(el => el.classList.remove('is-invalid'));
+            document.querySelectorAll('.form-control, .form-select').forEach(el => el.classList.remove('is-invalid'));
             document.querySelectorAll('.invalid-feedback').forEach(el => el.innerText = '');
         }
 
+        // 3. Xử lý Submit
         document.getElementById('registerForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            clearErrors(); // Xóa lỗi cũ đi
+            clearErrors();
+
+            const fullName = document.getElementById('fullName').value;
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const confirm = document.getElementById('confirmPassword').value;
+            const department = document.getElementById('department').value;
+
+            // Validate
+            let hasError = false;
+            if (!fullName) { showError('fullName', 'Vui lòng nhập họ tên'); hasError = true; }
+            if (!email) { showError('email', 'Vui lòng nhập email'); hasError = true; }
+            if (!password) { showError('password', 'Vui lòng nhập mật khẩu'); hasError = true; }
+            if (password !== confirm) { showError('confirmPassword', 'Mật khẩu không khớp'); hasError = true; }
+            if (!department) { showError('department', 'Vui lòng chọn phòng ban'); hasError = true; }
+
+            if (hasError) return;
+
+            const btn = document.getElementById('btnRegister');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Đang xử lý...';
 
             const payload = {
-                FullName: document.getElementById('fullName').value,
-                Email: document.getElementById('email').value,
-                Password: document.getElementById('password').value,
-                DepartmentId: parseInt(document.getElementById('departmentId').value)
+                FullName: fullName,
+                Email: email,
+                Password: password,
+                Department: department
             };
 
             try {
@@ -83,43 +167,32 @@
                     body: JSON.stringify(payload)
                 });
 
-                // Kiểm tra nếu là lỗi Validation (400)
-                if (res.status === 400) {
-                    const data = await res.json();
-
-                    // NẾU CÓ DANH SÁCH LỖI (errors)
-                    if (data.errors) {
-                        // Map thủ công từng trường cho chắc chắn 100%
-                        if (data.errors.FullName) showError('fullName', data.errors.FullName[0]);
-                        if (data.errors.Email) showError('email', data.errors.Email[0]);
-                        if (data.errors.Password) showError('password', data.errors.Password[0]);
-
-                        // Nếu lỗi không thuộc 3 cái trên thì mới Alert
-                        if (!data.errors.FullName && !data.errors.Email && !data.errors.Password) {
-                            alert("Lỗi: " + JSON.stringify(data.errors));
-                        }
-                    } else {
-                        // Trường hợp lỗi khác (VD: Email trùng trả về text)
-                        alert("Lỗi: " + JSON.stringify(data));
-                    }
-                    return; // Dừng lại, không chạy code bên dưới
-                }
-
                 if (res.ok) {
-                    alert('Đăng ký thành công! Hãy đăng nhập.');
+                    alert('✅ Đăng ký thành công! Vui lòng đăng nhập.');
                     window.location.href = '/Login';
                 } else {
-                    const text = await res.text();
-                    // Nếu lỗi là Email trùng, hiện đỏ ở ô Email
-                    if(text.includes("Email")) {
-                        showError('email', text);
+                    const contentType = res.headers.get("content-type");
+                    if (contentType && contentType.indexOf("application/json") !== -1) {
+                        const data = await res.json();
+                        if (data.errors) {
+                            if (data.errors.Email) showError('email', data.errors.Email[0]);
+                            if (data.errors.Password) showError('password', data.errors.Password[0]);
+                            if (data.errors.FullName) showError('fullName', data.errors.FullName[0]);
+                        } else {
+                            alert("Lỗi: " + JSON.stringify(data));
+                        }
                     } else {
-                        alert(text);
+                        const text = await res.text();
+                        if (text.includes("Email")) showError('email', text.replace(/['"]+/g, ''));
+                        else alert('❌ Lỗi: ' + text);
                     }
                 }
             } catch (err) {
                 console.error(err);
-                alert('Lỗi kết nối server');
+                alert('Lỗi kết nối server!');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
             }
         });
     </script>

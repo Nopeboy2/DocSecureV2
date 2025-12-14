@@ -1,32 +1,56 @@
 ﻿using DocSecureV2.Application.Interfaces;
-using MailKit.Net.Smtp;
-using MimeKit;
+using Microsoft.AspNetCore.Identity.UI.Services; // <--- 1. BẮT BUỘC CÓ DÒNG NÀY
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using System.Net;
+using System.Net.Mail;
 
 namespace DocSecureV2.Infrastructure.Mail
 {
-    public class SmtpEmailService : IEmailService
+    public class SmtpEmailService : IEmailSender, IEmailService
     {
-        // Cấu hình cứng cho Mailpit (Docker)
-        private const string SmtpHost = "localhost";
-        private const int SmtpPort = 1025; // Cổng SMTP của Mailpit
-        private const string SenderName = "DocSecure System";
-        private const string SenderEmail = "no-reply@docsecure.com";
+        private readonly IConfiguration _configuration;
+        private readonly ILogger<SmtpEmailService> _logger;
 
-        public async Task SendEmailAsync(string toEmail, string subject, string body)
+        public SmtpEmailService(IConfiguration configuration, ILogger<SmtpEmailService> logger)
         {
-            var message = new MimeMessage();
-            message.From.Add(new MailboxAddress(SenderName, SenderEmail));
-            message.To.Add(new MailboxAddress("", toEmail));
-            message.Subject = subject;
+            _configuration = configuration;
+            _logger = logger;
+        }
 
-            var bodyBuilder = new BodyBuilder { HtmlBody = body };
-            message.Body = bodyBuilder.ToMessageBody();
+        public async Task SendEmailAsync(string email, string subject, string htmlMessage)
+        {
+            var host = _configuration["EmailSettings:Host"];
+            var port = int.Parse(_configuration["EmailSettings:Port"]);
+            var fromEmail = _configuration["EmailSettings:Mail"];
+            var password = _configuration["EmailSettings:Password"];
+            var displayName = _configuration["EmailSettings:DisplayName"];
 
-            using var client = new SmtpClient();
-            // Kết nối tới Mailpit (không cần SSL/TLS cho môi trường dev)
-            await client.ConnectAsync(SmtpHost, SmtpPort, false);
-            await client.SendAsync(message);
-            await client.DisconnectAsync(true);
+            try
+            {
+                var message = new MailMessage
+                {
+                    From = new MailAddress(fromEmail, displayName),
+                    Subject = subject,
+                    Body = htmlMessage,
+                    IsBodyHtml = true
+                };
+                message.To.Add(new MailAddress(email));
+
+                using (var client = new SmtpClient(host, port))
+                {
+                    client.EnableSsl = true;
+                    client.UseDefaultCredentials = false;
+                    client.Credentials = new NetworkCredential(fromEmail, password);
+                    await client.SendMailAsync(message);
+                    _logger.LogInformation($"✅ [SMTP] Sent to: {email}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"❌ [SMTP] Error: {ex.Message}");
+                throw;
+            }
         }
     }
 }
