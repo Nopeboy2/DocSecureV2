@@ -1,5 +1,5 @@
-﻿using System.Security.Claims;
-using DocSecureV2.Application.Interfaces;
+﻿using DocSecureV2.Application.Interfaces;
+using System.Security.Claims;
 
 namespace DocSecureV2.API.Services
 {
@@ -12,6 +12,7 @@ namespace DocSecureV2.API.Services
             _httpContextAccessor = httpContextAccessor;
         }
 
+        // Lấy ID người dùng (Hỗ trợ cả chuẩn nameidentifier và sub)
         public string? UserId
         {
             get
@@ -19,43 +20,29 @@ namespace DocSecureV2.API.Services
                 var user = _httpContextAccessor.HttpContext?.User;
                 if (user == null) return null;
 
-                // CÁCH SỬA LỖI: Thử tìm theo cả 2 tên
-
-                // 1. Thử tìm theo tên chuẩn .NET (NameIdentifier) - Đây là cái nó đang tự đổi thành
-                var id = user.FindFirstValue(ClaimTypes.NameIdentifier);
-
-                // 2. Nếu không thấy, thử tìm theo tên gốc JWT ("sub")
-                if (string.IsNullOrEmpty(id))
-                {
-                    id = user.FindFirstValue("sub");
-                }
-
-                return id;
+                return user.FindFirstValue(ClaimTypes.NameIdentifier) // Chuẩn .NET
+                    ?? user.FindFirstValue("sub")                     // Chuẩn JWT gốc
+                    ?? user.FindFirstValue("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier");
             }
         }
 
+        // Lấy ID phòng ban (Từ claim "DepartmentId")
         public string? DepartmentId
         {
             get
             {
-                // Tìm claim "departmentId" (Lưu ý: claim custom thường không bị đổi tên, nhưng cứ check kỹ)
-                return _httpContextAccessor.HttpContext?.User?.FindFirstValue("departmentId");
+                return _httpContextAccessor.HttpContext?.User?.FindFirst("DepartmentId")?.Value;
             }
         }
 
+        // --- BỔ SUNG: Lấy Role để sửa lỗi Interface ---
         public string? Role
         {
             get
             {
-                // Thử tìm theo chuẩn .NET trước
-                var role = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role);
-
-                // Nếu không thấy thì tìm theo "role"
-                if (string.IsNullOrEmpty(role))
-                {
-                    role = _httpContextAccessor.HttpContext?.User?.FindFirstValue("role");
-                }
-                return role;
+                // Tìm claim "role" (do JwtProvider và Program.cs đã cấu hình tên này)
+                return _httpContextAccessor.HttpContext?.User?.FindFirst("role")?.Value
+                    ?? _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Role)?.Value;
             }
         }
     }

@@ -1,0 +1,208 @@
+﻿@page
+@{
+    Layout = "Shared/_Layout";
+    ViewData["Title"] = "Quản lý kho tài liệu";
+}
+
+<div class="row pt-2">
+    <!-- CỘT TRÁI: DANH SÁCH -->
+    <div class="col-md-8">
+        <div class="card p-3 shadow-sm border-0">
+            <h5 class="text-primary mb-3"><i class="bi bi-folder-fill"></i> Danh sách kho tài liệu</h5>
+            <div class="table-responsive">
+                <table class="table table-hover mt-3 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Tên kho / Mã</th>
+                            <th>Phòng ban</th>
+                            <th>Người tạo</th>
+                            <th style="width: 120px;">Hành động</th>
+                        </tr>
+                    </thead>
+                    <tbody id="folderTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- CỘT PHẢI: FORM -->
+    <div class="col-md-4">
+        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
+            <h5 class="mb-3 text-primary" id="formTitle">➕ Tạo kho mới</h5>
+            <form id="folderForm">
+                <input type="hidden" id="folderId" value="0">
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Tên kho tài liệu</label>
+                    <input type="text" id="folderName" class="form-control" placeholder="VD: Hồ sơ dự án X" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
+                    <textarea id="folderDesc" class="form-control" rows="4" placeholder="Ghi chú về loại tài liệu..."></textarea>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" id="btnSubmit" class="btn btn-primary fw-bold">Lưu thông tin</button>
+                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">Hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/Login';
+
+        let userRole = 'User';
+        let currentUserId = '';
+
+        // Giải mã Token để lấy ID và Role (Dùng để check quyền hiển thị nút Sửa/Xóa)
+        try {
+            const p = JSON.parse(atob(token.split('.')[1]));
+            userRole = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+            // Lấy ID: Token chuẩn Microsoft thường dùng 'nameidentifier', chuẩn khác dùng 'sub'
+            // Cần check kỹ xem token của bạn đang dùng key nào
+            currentUserId = p['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] || p.sub || '';
+
+            console.log("Current User:", currentUserId, userRole);
+        } catch(e) { console.error("Lỗi parse token:", e); }
+
+        loadFolders();
+
+        async function loadFolders() {
+            try {
+                const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } });
+
+                if (res.status === 401) {
+                    window.location.href = '/Login';
+                    return;
+                }
+
+                if(res.ok) {
+                    const data = await res.json();
+                    const tbody = document.getElementById('folderTable');
+                    tbody.innerHTML = '';
+
+                    data.forEach(f => {
+                        const safeName = (f.name || "").replace(/'/g, "\\'");
+                        const safeDesc = (f.description || "").replace(/'/g, "\\'").replace(/\n/g, " ");
+
+                        // LOGIC PHÂN QUYỀN HIỂN THỊ NÚT BẤM:
+                        // 1. Admin: Full quyền (Sửa/Xóa mọi thứ)
+                        // 2. Chủ sở hữu (createdBy == currentUserId): Được Sửa kho mình tạo
+                        // 3. Người khác: Chỉ xem
+
+                        let canEdit = (userRole === 'Admin');
+                        // So sánh ID (chuyển về chữ thường để tránh lỗi case sensitive)
+                        if (f.createdBy && currentUserId && f.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase()) {
+                            canEdit = true;
+                        }
+
+                        let canDelete = (userRole === 'Admin'); // Chỉ Admin được xóa để an toàn
+
+                        // Render nút bấm
+                        let btnEdit = canEdit
+                            ? `<button class="btn btn-sm btn-warning me-1" onclick="editFolder(${f.id}, '${safeName}', '${safeDesc}')" title="Sửa"><i class="bi bi-pencil"></i></button>`
+                            : `<button class="btn btn-sm btn-light border me-1" disabled title="Không có quyền sửa"><i class="bi bi-pencil text-muted"></i></button>`;
+
+                        let btnDelete = canDelete
+                            ? `<button class="btn btn-sm btn-danger" onclick="deleteFolder(${f.id}, '${safeName}')" title="Xóa"><i class="bi bi-trash"></i></button>`
+                            : ``;
+
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>
+                                    <div class="fw-bold text-primary">${f.name}</div>
+                                    <div class="small text-muted font-monospace">${f.code}</div>
+                                </td>
+                                <td><span class="badge bg-info text-dark">${f.departmentName}</span></td>
+                                <td><small class="text-muted">${f.creatorName}</small></td>
+                                <td>${btnEdit} ${btnDelete}</td>
+                            </tr>
+                        `;
+                    });
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        // Xử lý Submit (Thêm / Sửa)
+        document.getElementById('folderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('folderId').value;
+            const isUpdate = id !== "0";
+
+            // Chặn User thường cố tình sửa (Client side check để UX tốt hơn)
+            // Backend vẫn check lại lần nữa nên yên tâm bảo mật
+            if (isUpdate && userRole !== 'Admin') {
+                // Ở đây có thể check thêm createdBy nếu muốn kỹ hơn, nhưng backend đã lo rồi
+            }
+
+            const payload = {
+                id: isUpdate ? parseInt(id) : 0,
+                name: document.getElementById('folderName').value,
+                description: document.getElementById('folderDesc').value
+            };
+
+            const url = isUpdate ? `/api/DocumentFolders/${id}` : '/api/DocumentFolders';
+            const method = isUpdate ? 'PUT' : 'POST';
+
+            const btn = document.getElementById('btnSubmit');
+            const originalText = btn.innerText;
+            btn.disabled = true; btn.innerText = 'Đang xử lý...';
+
+            try {
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if(res.ok) {
+                    alert('Thành công!');
+                    resetForm();
+                    loadFolders();
+                } else {
+                    if (res.status === 403) alert("⛔ Bạn không có quyền sửa kho này (Không phải chính chủ)!");
+                    else alert('Lỗi: ' + await res.text());
+                }
+            } catch(e) { alert('Lỗi kết nối'); }
+            finally {
+                btn.disabled = false; btn.innerText = originalText;
+            }
+        });
+
+        async function deleteFolder(id, name) {
+            if(!confirm(`Xóa kho "${name}"?`)) return;
+            const res = await fetch(`/api/DocumentFolders/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            if(res.ok) { alert('Đã xóa!'); loadFolders(); }
+            else if(res.status === 403) alert("⛔ Bạn không có quyền xóa!");
+            else alert('Lỗi: ' + await res.text());
+        }
+
+        function editFolder(id, name, desc) {
+            document.getElementById('folderId').value = id;
+            document.getElementById('folderName').value = name;
+            document.getElementById('folderDesc').value = desc;
+
+            document.getElementById('formTitle').innerText = '✏️ Cập nhật kho';
+            document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
+            document.getElementById('btnSubmit').classList.replace('btn-primary', 'btn-warning');
+            document.getElementById('btnCancel').classList.remove('d-none');
+
+            // Cuộn lên form cho mobile
+            document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function resetForm() {
+            document.getElementById('folderForm').reset();
+            document.getElementById('folderId').value = "0";
+            document.getElementById('formTitle').innerText = '➕ Tạo kho mới';
+            document.getElementById('btnSubmit').innerText = 'Lưu thông tin';
+            document.getElementById('btnSubmit').classList.replace('btn-warning', 'btn-primary');
+            document.getElementById('btnCancel').classList.add('d-none');
+        }
+    </script>
+}

@@ -55,7 +55,7 @@ namespace DocSecureV2.API.Data
                     PasswordHash = hashedPassword,
                     Role = "Admin",
                     DepartmentId = adminDept.Id,
-                    //CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow
                 };
                 _context.Users.Add(adminUser);
                 await _context.SaveChangesAsync();

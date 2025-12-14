@@ -15,15 +15,14 @@
                     <thead class="table-light">
                         <tr>
                             <th>Tiêu đề</th>
+                            <th>Kho tài liệu</th>
                             <th>Phòng ban</th>
                             <th>Loại file</th>
                             <th>Trạng thái</th>
                             <th style="min-width: 320px;">Hành động</th>
                         </tr>
                     </thead>
-                    <tbody id="docTable">
-                        <!-- JS sẽ đổ dữ liệu vào đây -->
-                    </tbody>
+                    <tbody id="docTable"></tbody>
                 </table>
             </div>
         </div>
@@ -43,10 +42,20 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-bold">Phòng ban <small class="text-danger fst-italic" id="deptLockMsg"></small></label>
-                    <!-- QUAN TRỌNG: Select rỗng, chờ JS nạp dữ liệu từ DB -->
-                    <select id="docDept" class="form-select" required>
-                        <option value="">-- Đang tải dữ liệu... --</option>
+                    <label class="form-label fw-bold">Kho tài liệu (Tùy chọn)</label>
+                    <select id="docFolder" class="form-select">
+                        <option value="">-- Chưa phân loại --</option>
+                    </select>
+                </div>
+
+                <!-- CẬP NHẬT UI: Thêm thông báo tự động -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold">
+                        Phòng ban
+                        <small class="text-muted fst-italic" id="deptAutoMsg">(Đang tải...)</small>
+                    </label>
+                    <select id="docDept" class="form-select" disabled>
+                        <option value="">-- Đang tải... --</option>
                     </select>
                 </div>
 
@@ -85,78 +94,78 @@
 
 @section Scripts {
     <script>
-        // --- 1. KHỞI TẠO & AUTH ---
         const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/Login';
+
         let userRole = 'User';
+        let userDeptId = '';
+        let userDeptName = ''; // Biến mới để lưu tên phòng của user
 
-        if (!token) {
-            window.location.href = '/Login';
-        } else {
-            try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                userRole = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-            } catch (e) { console.error(e); }
-        }
+        try {
+            const p = JSON.parse(atob(token.split('.')[1]));
+            userRole = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+            userDeptId = p.DepartmentId || '';
+        } catch(e) { console.error(e); }
 
-        // Chạy song song: Load phòng ban -> Load danh sách
         initData();
 
         async function initData() {
-            await loadDepartments(); // Chờ load xong phòng ban mới người dùng thao tác
+            // Load phòng ban xong mới load form default state
+            await loadDepartments();
+            await loadFolders();
             loadDocs();
+            resetForm(); // Gọi lại để set trạng thái ban đầu đúng theo role
         }
 
-        // --- 2. TẢI DANH SÁCH PHÒNG BAN TỪ DB ---
+        async function loadFolders() {
+            try {
+                const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } });
+                const select = document.getElementById('docFolder');
+
+                if (res.ok) {
+                    const folders = await res.json();
+                    select.innerHTML = '<option value="">-- Chưa phân loại --</option>';
+                    folders.forEach(f => {
+                        const opt = document.createElement('option');
+                        opt.value = f.id;
+                        opt.text = f.name;
+                        select.appendChild(opt);
+                    });
+                }
+            } catch (e) { console.error(e); }
+        }
+
         async function loadDepartments() {
             const select = document.getElementById('docDept');
             try {
-                const res = await fetch('/api/Departments', {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
+                const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
                     const depts = await res.json();
                     select.innerHTML = '<option value="">-- Chọn phòng ban --</option>';
 
-                    if (depts.length === 0) {
-                        select.innerHTML += '<option disabled>Chưa có dữ liệu phòng ban</option>';
-                    }
-
                     depts.forEach(d => {
-                        // Backend trả về 'name' (camelCase) hoặc 'Name' (PascalCase)
-                        const deptName = d.name || d.Name;
+                        const name = d.name || d.Name;
+                        const id = d.id || d.Id;
+                        const opt = document.createElement('option');
+                        opt.value = name;
+                        opt.text = name;
 
-                        // --- LOGIC MỚI: ẨN BAN QUẢN TRỊ NẾU KHÔNG PHẢI ADMIN ---
-                        // Kiểm tra các biến thể tên gọi của Ban Quản Trị
-                        if (userRole !== 'Admin' && (deptName === 'Ban Quan Tri' || deptName === 'Ban Quản Trị')) {
-                            return; // Bỏ qua, không thêm vào dropdown
+                        // Tìm tên phòng của user hiện tại
+                        if (userDeptId && id.toString() === userDeptId.toString()) {
+                            opt.selected = true;
+                            userDeptName = name; // Lưu lại tên để dùng khi reset
                         }
 
-                        const opt = document.createElement('option');
-                        opt.value = deptName;
-                        opt.text = deptName;
                         select.appendChild(opt);
                     });
-                } else {
-                    console.error("API Error:", res.status);
-                    select.innerHTML = '<option value="">Lỗi tải dữ liệu</option>';
                 }
-            } catch (err) {
-                console.error(err);
-                select.innerHTML = '<option value="">Lỗi kết nối server</option>';
-            }
+            } catch (e) { console.error(e); }
         }
 
-        // --- 3. TẢI DANH SÁCH VĂN BẢN ---
         async function loadDocs() {
             try {
                 const res = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` } });
-
-                if (res.status === 401) {
-                    localStorage.removeItem('token');
-                    window.location.href = '/Login';
-                    return;
-                }
+                if (res.status === 401) { localStorage.removeItem('token'); window.location.href = '/Login'; return; }
                 if (!res.ok) return;
 
                 const docs = await res.json();
@@ -166,17 +175,14 @@
 
                 docs.forEach(doc => {
                     const deptName = doc.department || doc.Department || 'Chưa phân loại';
-
-                    // --- LOGIC MỚI: ẨN VĂN BẢN CỦA BAN QUẢN TRỊ NẾU KHÔNG PHẢI ADMIN ---
-                    if (userRole !== 'Admin' && (deptName === 'Ban Quan Tri' || deptName === 'Ban Quản Trị')) {
-                        return; // Không hiển thị dòng này
-                    }
+                    const folderBadge = doc.folderName && doc.folderName !== "Chưa phân loại"
+                        ? `<span class="badge bg-primary text-white">${doc.folderName}</span>`
+                        : `<span class="badge bg-light text-secondary border">--</span>`;
 
                     const ext = (doc.minioObjectName || "").split('.').pop().toLowerCase();
                     const isView = exts.includes(ext);
                     const safeTitle = (doc.title || "").replace(/'/g, "\\'");
 
-                    // Button Logic
                     const viewBtn = isView
                         ? `<a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info w-100">Xem</a>`
                         : `<button class="btn btn-sm btn-light border w-100" disabled>Ẩn</button>`;
@@ -188,6 +194,7 @@
                     tbody.innerHTML += `
                         <tr>
                             <td class="fw-bold">${doc.title}</td>
+                            <td>${folderBadge}</td>
                             <td><span class="badge bg-info text-dark">${deptName}</span></td>
                             <td><span class="badge bg-light text-dark border">.${ext}</span></td>
                             <td><span class="badge ${doc.status==='Published'?'bg-success':'bg-secondary'}">${doc.status}</span></td>
@@ -204,7 +211,6 @@
             } catch (err) { console.error(err); }
         }
 
-        // --- 4. HÀM XÓA ---
         async function deleteDoc(id, title) {
             if(!confirm(`Xóa văn bản: "${title}"?`)) return;
             const res = await fetch(`/api/Documents/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
@@ -212,24 +218,27 @@
             else alert('Lỗi xóa: ' + await res.text());
         }
 
-        // --- 5. HÀM SỬA ---
         function editDoc(id, title, dept, status) {
             document.getElementById('docId').value = id;
             document.getElementById('docTitle').value = title;
             document.getElementById('docStatus').value = status;
 
             const deptSelect = document.getElementById('docDept');
-            // Gán giá trị cho dropdown (nó sẽ tự chọn option có value khớp với tên phòng ban)
             deptSelect.value = dept;
 
-            // Logic khóa phòng ban nếu không phải Admin
-            if(userRole !== 'Admin') {
-                deptSelect.disabled = true;
-                document.getElementById('deptLockMsg').innerText = '(Chỉ Admin sửa)';
-            } else {
+            // --- LOGIC PHÂN QUYỀN SỬA PHÒNG BAN ---
+            // Chỉ Admin mới được sửa phòng ban
+            if(userRole === 'Admin') {
                 deptSelect.disabled = false;
-                document.getElementById('deptLockMsg').innerText = '';
+                document.getElementById('deptAutoMsg').innerText = '(Admin được phép điều chuyển)';
+                document.getElementById('deptAutoMsg').className = 'text-success fst-italic';
+            } else {
+                deptSelect.disabled = true;
+                document.getElementById('deptAutoMsg').innerText = '(Không được phép thay đổi)';
+                document.getElementById('deptAutoMsg').className = 'text-muted fst-italic';
             }
+
+            document.getElementById('docFolder').disabled = true;
 
             document.getElementById('formTitle').innerText = '✏️ Cập nhật thông tin';
             document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
@@ -243,12 +252,29 @@
             document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
         }
 
-        // --- 6. HÀM RESET ---
         function resetForm() {
             document.getElementById('uploadForm').reset();
             document.getElementById('docId').value = "0";
-            document.getElementById('docDept').disabled = false;
-            document.getElementById('deptLockMsg').innerText = '';
+
+            const deptSelect = document.getElementById('docDept');
+            const deptMsg = document.getElementById('deptAutoMsg');
+
+            // --- LOGIC PHÂN QUYỀN UPLOAD (THÊM MỚI) ---
+            if (userRole === 'Admin') {
+                // Admin được chọn phòng ban tùy ý
+                deptSelect.disabled = false;
+                deptSelect.value = ""; // Reset để Admin tự chọn
+                deptMsg.innerText = '(Admin chọn phòng ban)';
+                deptMsg.className = 'text-success fst-italic';
+            } else {
+                // User thường: Bị khóa & Tự động chọn phòng của mình
+                deptSelect.disabled = true;
+                if(userDeptName) deptSelect.value = userDeptName;
+                deptMsg.innerText = '(Tự động theo tài khoản)';
+                deptMsg.className = 'text-muted fst-italic';
+            }
+
+            document.getElementById('docFolder').disabled = false;
 
             document.getElementById('formTitle').innerText = '⬆️ Upload Văn bản mới';
             document.getElementById('btnSubmit').innerText = 'Upload & Lưu';
@@ -260,7 +286,6 @@
             document.getElementById('btnCancel').classList.add('d-none');
         }
 
-        // --- 7. SUBMIT FORM ---
         document.getElementById('uploadForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('btnSubmit');
@@ -275,13 +300,12 @@
             try {
                 let body;
                 let headers = { 'Authorization': `Bearer ${token}` };
-                const deptValue = document.getElementById('docDept').value;
 
-                // Validate
-                if (!deptValue) {
-                    alert("Vui lòng chọn phòng ban!");
-                    throw new Error("Missing department");
-                }
+                const deptValue = document.getElementById('docDept').value;
+                const folderValue = document.getElementById('docFolder').value;
+
+                // Nếu User thường bị disable select, ta vẫn cần lấy value của nó (vì nó đã được set đúng trong resetForm/editDoc)
+                // Tuy nhiên, logic Backend cũng sẽ check lại.
 
                 if(isUpdate) {
                     headers['Content-Type'] = 'application/json';
@@ -294,21 +318,23 @@
                 } else {
                     const fd = new FormData();
                     fd.append('Title', document.getElementById('docTitle').value);
-                    fd.append('Department', deptValue);
+                    fd.append('Department', deptValue); // Gửi tên phòng ban
                     fd.append('Status', document.getElementById('docStatus').value);
                     fd.append('File', document.getElementById('docFile').files[0]);
+                    if (folderValue) fd.append('FolderId', folderValue);
+
                     body = fd;
                 }
 
                 const res = await fetch(url, { method, headers, body });
                 if(res.ok) {
                     alert('Thành công!');
-                    resetForm();
+                    resetForm(); // Reset sẽ tự động set lại trạng thái theo Role
                     loadDocs();
                 } else {
                     alert('Lỗi: ' + await res.text());
                 }
-            } catch(err) { if(err.message !== "Missing department") alert('Lỗi kết nối'); }
+            } catch(err) { alert('Lỗi kết nối'); }
             finally { btn.disabled = false; btn.innerHTML = originalText; }
         });
     </script>

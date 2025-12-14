@@ -12,7 +12,7 @@ namespace DocSecureV2.API.Controllers
     public class AuthController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly IPasswordHasher _hasher; // Inject Hasher
+        private readonly IPasswordHasher _hasher;
         private readonly IJwtProvider _jwtProvider;
         private readonly IEmailService _emailService;
 
@@ -24,70 +24,74 @@ namespace DocSecureV2.API.Controllers
             _emailService = emailService;
         }
 
+        // ... (Giữ nguyên các hàm Register, Login cũ) ...
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
         {
-            // 1. Check Email trùng
-            if (await _context.Users.AnyAsync(u => u.Email == request.Email))
-                return BadRequest("Email đã tồn tại");
-
-            // 2. Tìm ID phòng ban (nếu gửi tên) hoặc dùng ID trực tiếp nếu DTO có ID
-            // Giả sử request.Department là tên phòng ban
+            if (await _context.Users.AnyAsync(u => u.Email == request.Email)) return BadRequest("Email đã tồn tại");
             var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
-            var deptId = dept?.Id ?? 1; // Fallback ID 1
+            var deptId = dept?.Id ?? 1;
 
-            // 3. Tạo User & Hash Password
             var user = new User
             {
-                // Id = Guid.NewGuid(), // Nếu DB tự sinh ID thì không cần dòng này
                 Email = request.Email,
                 FullName = request.FullName,
                 DepartmentId = deptId,
-                PasswordHash = _hasher.Hash(request.Password), // <--- Băm mật khẩu bằng Hasher
-                Role = "Staff", // Mặc định là nhân viên
-                //CreatedAt = DateTime.UtcNow
+                PasswordHash = _hasher.Hash(request.Password),
+                Role = "Staff",
+                IsActive = false, // Chờ duyệt
+                CreatedAt = DateTime.UtcNow
             };
-
             _context.Users.Add(user);
             await _context.SaveChangesAsync();
-
-            return Ok(new { Message = "Đăng ký thành công" });
+            return Ok(new { Message = "Đăng ký thành công. Vui lòng chờ duyệt." });
         }
 
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
         {
-            // 1. Tìm user
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
             if (user == null) return Unauthorized("Sai tài khoản hoặc mật khẩu");
+            if (!user.IsActive) return StatusCode(403, "Tài khoản đang bị khóa.");
+            if (!_hasher.Verify(request.Password, user.PasswordHash)) return Unauthorized("Sai tài khoản hoặc mật khẩu");
 
-            // 2. Verify Password bằng Hasher
-            if (!_hasher.Verify(request.Password, user.PasswordHash))
-                return Unauthorized("Sai tài khoản hoặc mật khẩu");
-
-            // 3. Cấp Token
             var token = _jwtProvider.GenerateToken(user);
-
             return Ok(new { Token = token });
         }
+        // ------------------------------------------------
 
+        // --- SỬA HÀM NÀY: TẠO LINK THAY VÌ MÃ ---
         [HttpPost("forgot-password")]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto request)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
             if (user == null) return BadRequest("Không tìm thấy email.");
+            if (!user.IsActive) return BadRequest("Tài khoản đang bị khóa.");
 
-            // 1. Tạo Token ngẫu nhiên
+            // Tạo Token
             var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
-            // 2. Lưu vào DB (Hết hạn sau 15 phút)
+            // Lưu vào DB
             user.PasswordResetToken = token;
             user.PasswordResetTokenExpires = DateTime.UtcNow.AddMinutes(15);
             await _context.SaveChangesAsync();
 
-            // 3. Gửi Mail
-            await _emailService.SendEmailAsync(user.Email, "Quên mật khẩu",
-                $"<h1>Yêu cầu cấp lại mật khẩu</h1><p>Mã xác nhận của bạn là: <b>{token}</b></p>");
+            // --- TẠO LINK RESET ---
+            // Lấy địa chỉ trang web hiện tại (ví dụ: https://localhost:7083)
+            var baseUrl = $"{Request.Scheme}://{Request.Host}";
+            // Tạo link đầy đủ
+            var resetLink = $"{baseUrl}/ResetPassword?token={token}&email={user.Email}";
+
+            // Gửi Mail chứa Link
+            await _emailService.SendEmailAsync(user.Email, "Quên mật khẩu - DocSecure",
+                $@"
+                <h3>Yêu cầu đặt lại mật khẩu</h3>
+                <p>Vui lòng bấm vào đường dẫn bên dưới để đặt lại mật khẩu của bạn:</p>
+                <p><a href='{resetLink}'>Bấm vào đây để đặt lại mật khẩu</a></p>
+                <p>Hoặc copy link này vào trình duyệt:</p>
+                <p>{resetLink}</p>
+                <p><i>Link này sẽ hết hạn sau 15 phút.</i></p>
+                ");
 
             return Ok("Đã gửi email hướng dẫn.");
         }
@@ -98,16 +102,12 @@ namespace DocSecureV2.API.Controllers
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
             if (user == null) return BadRequest("User không tồn tại.");
 
-            // 1. Kiểm tra Token
             if (user.PasswordResetToken != request.Token || user.PasswordResetTokenExpires < DateTime.UtcNow)
             {
-                return BadRequest("Mã xác nhận không đúng hoặc đã hết hạn.");
+                return BadRequest("Link xác nhận không đúng hoặc đã hết hạn. Vui lòng yêu cầu lại.");
             }
 
-            // 2. Đổi mật khẩu mới (Hash lại)
             user.PasswordHash = _hasher.Hash(request.NewPassword);
-
-            // 3. Xóa Token đã dùng
             user.PasswordResetToken = null;
             user.PasswordResetTokenExpires = null;
 
