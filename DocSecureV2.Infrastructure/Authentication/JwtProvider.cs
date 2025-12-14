@@ -1,10 +1,10 @@
-﻿using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using DocSecureV2.Application.Interfaces;
+﻿using DocSecureV2.Application.Interfaces;
 using DocSecureV2.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
 namespace DocSecureV2.Infrastructure.Authentication
 {
@@ -19,38 +19,44 @@ namespace DocSecureV2.Infrastructure.Authentication
 
         public string GenerateToken(User user)
         {
-            var section = _configuration.GetSection("JwtSettings");
-            var key = Encoding.UTF8.GetBytes(section["SecretKey"]!);
+            // 1. Lấy Key từ cấu hình (Phải khớp 100% với Program.cs)
+            // Lưu ý: Dùng "Key" thay vì "SecretKey" để khớp với appsettings.json
+            var secretKey = _configuration["JwtSettings:Key"] ?? "SecretKey_Must_Be_Very_Long_For_Security_Reasons";
+            var key = Encoding.UTF8.GetBytes(secretKey);
 
-            // 1. Tạo các Claim (Thông tin nhét vào thẻ bài)
-            // QUAN TRỌNG: Đây là nơi ta truyền UserId và DeptId để RLS dùng sau này
+            var issuer = _configuration["JwtSettings:Issuer"];
+            var audience = _configuration["JwtSettings:Audience"];
+            var durationInMinutes = int.Parse(_configuration["JwtSettings:DurationInMinutes"] ?? "60");
+
+            // 2. Tạo Claims (Thông tin chứa trong Token)
             var claims = new List<Claim>
             {
-                new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), // User ID chuẩn
-                new(JwtRegisteredClaimNames.Email, user.Email),
-                new("departmentId", user.DepartmentId?.ToString() ?? ""), // Custom Claim
-                new("role", user.Role) // Custom Claim
+                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                
+                // QUAN TRỌNG: Đặt tên claim đúng chuẩn để Frontend và Backend nhận diện
+                new Claim("unique_name", user.FullName), // Name
+                new Claim("role", user.Role),            // Role
+                
+                new Claim("DepartmentId", user.DepartmentId.ToString())
             };
 
-            // 2. Ký tên (Signing)
+            // 3. Ký Token
             var signingCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(key),
-                SecurityAlgorithms.HmacSha256);
+                SecurityAlgorithms.HmacSha256
+            );
 
-            // 3. Tạo Token
-            var tokenDescriptor = new SecurityTokenDescriptor
-            {
-                Subject = new ClaimsIdentity(claims),
-                Expires = DateTime.UtcNow.AddMinutes(double.Parse(section["ExpiryMinutes"]!)),
-                Issuer = section["Issuer"],
-                Audience = section["Audience"],
-                SigningCredentials = signingCredentials
-            };
+            var token = new JwtSecurityToken(
+                issuer,
+                audience,
+                claims,
+                null, // NotBefore
+                DateTime.UtcNow.AddMinutes(durationInMinutes), // Expires
+                signingCredentials
+            );
 
-            var tokenHandler = new JwtSecurityTokenHandler();
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-
-            return tokenHandler.WriteToken(token);
+            return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }
 }

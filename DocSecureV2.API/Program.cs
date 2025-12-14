@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using DocSecureV2.API.Data;
 using DocSecureV2.API.Services;
 using DocSecureV2.Application.Interfaces;
 using DocSecureV2.Infrastructure;
@@ -12,12 +13,15 @@ using System.IdentityModel.Tokens.Jwt;
 using DocSecureV2.Infrastructure.FileStorage;
 using DocSecureV2.Infrastructure.Mail;
 using Microsoft.AspNetCore.Identity.UI.Services;
-JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
+using System.Security.Claims;
+
+// 1. XÓA DÒNG .Clear() ĐỂ DÙNG CHUẨN MẶC ĐỊNH CỦA MICROSOFT
+// JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear(); <--- Đã comment lại
+
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Cấu hình JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-var key = Encoding.UTF8.GetBytes(jwtSettings["SecretKey"]!);
+var key = Encoding.UTF8.GetBytes(jwtSettings["Key"] ?? "SecretKey_Must_Be_Very_Long_For_Security_Reasons");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -30,63 +34,88 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings["Issuer"],
             ValidAudience = jwtSettings["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(key)
+            IssuerSigningKey = new SymmetricSecurityKey(key),
+
+            // --- SỬA LỖI TẠI ĐÂY: DÙNG ĐÚNG TÊN CLAIM TRONG LOG ---
+            // Token của bạn đang dùng chuẩn URL dài, nên ta phải khai báo đúng y hệt
+            RoleClaimType = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role",
+            NameClaimType = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
+            // -----------------------------------------------------
+
+            ClockSkew = TimeSpan.Zero
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                // Log kiểm tra lần cuối
+                Console.ForegroundColor = ConsoleColor.Cyan;
+                var user = context.Principal.Identity.Name;
+                var isAdmin = context.Principal.IsInRole("Admin");
+                Console.WriteLine($"\n>>> [AUTH] User: {user} | IsAdmin: {isAdmin}");
+
+                if (!isAdmin)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine(">>> CẢNH BÁO: Vẫn chưa nhận diện được Admin. Kiểm tra lại tên Role trong Database.");
+                }
+                Console.ResetColor();
+                return Task.CompletedTask;
+            }
         };
     });
+
 builder.Services.AddRazorPages();
 builder.Services.AddTransient<IEmailSender, SmtpEmailService>();
 builder.Services.AddTransient<IEmailService, SmtpEmailService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddScoped<IFileStorageService, MinioStorageService>();
-// 2. Cấu hình Swagger có nút "Authorize" (Ổ khóa)
+
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Nhập chuỗi Token vào đây. Ví dụ: Bearer eyJhbGciOi...",
         Name = "Authorization",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer"
     });
-
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            new string[] {}
-        }
+        { new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }, new string[] {} }
     });
 });
 
-// 3. Đăng ký các Service cốt lõi
-builder.Services.AddHttpContextAccessor(); // Cần cái này để đọc Token
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
-
-// --- QUAN TRỌNG: THAY MOCK BẰNG REAL SERVICE ---
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-// -----------------------------------------------
-
 builder.Services.AddScoped<RlsInterceptor>();
+builder.Services.AddScoped<DataSeeder>();
 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     var interceptor = sp.GetRequiredService<RlsInterceptor>();
-    // Dùng user thường (app_user) để RLS hoạt động
-    options.UseNpgsql("Host=localhost;Port=5433;Database=doc_db;Username=app_user;Password=AppPass123!")
-           .AddInterceptors(interceptor);
+    options.UseNpgsql(connectionString).AddInterceptors(interceptor);
 });
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<DataSeeder>();
+        await seeder.SeedAsync();
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("Lỗi Seeding: " + ex.Message);
+    }
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -96,16 +125,10 @@ if (app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseHttpsRedirection();
 
-// 4. Kích hoạt Middleware theo đúng thứ tự này
-app.UseAuthentication(); // <--- Xác thực danh tính (Ai?)
-app.UseAuthorization();  // <--- Xác thực quyền hạn (Được làm gì?)
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapRazorPages();
-// Tự động chuyển hướng từ trang chủ "/" sang "/Login"
-app.MapGet("/", async context =>
-{
-    context.Response.Redirect("/Login");
-    await Task.CompletedTask;
-});
+
 app.Run();

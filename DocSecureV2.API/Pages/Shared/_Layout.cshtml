@@ -8,16 +8,15 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
 
     <style>
         body {
             background-color: #f4f6f9;
             overflow-x: hidden;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         }
 
-        /* --- STYLES CHO TRANG QUẢN TRỊ (CÓ SIDEBAR) --- */
+        /* --- STYLES CHO TRANG QUẢN TRỊ --- */
         .sidebar {
             min-height: 100vh;
             width: 260px;
@@ -61,23 +60,13 @@
                 text-align: center;
             }
 
-        .user-panel {
-            padding: 15px;
-            margin: 10px;
-            background: #343a40;
-            border-radius: 5px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
         .main-content {
             margin-left: 260px;
             padding: 20px;
             transition: all 0.3s;
         }
 
-        /* Responsive cho trang quản trị */
+        /* Responsive */
         @@media (max-width: 768px) {
             .sidebar {
                 margin-left: -260px;
@@ -92,18 +81,17 @@
             }
         }
 
-        /* --- STYLE CHO TRANG LOGIN (FULLSCREEN) --- */
+        /* Login Style */
         .login-layout-body {
             display: flex;
             justify-content: center;
             align-items: center;
             min-height: 100vh;
-            background: linear-gradient(135deg, #0d6efd 0%, #0dcaf0 100%); /* Nền Gradient đẹp mắt */
+            background: linear-gradient(135deg, #0d6efd 0%, #0dcaf0 100%);
         }
     </style>
 </head>
 @{
-        // Kiểm tra xem trang hiện tại có phải là Login hay Register không
         var currentPage = ViewContext.RouteData.Values["page"]?.ToString().ToLower() ?? "";
         var isAuthPage = currentPage.Contains("login") || currentPage.Contains("register");
 }
@@ -111,50 +99,47 @@
 
     @if (!isAuthPage)
     {
-        <!-- ============================================== -->
-        <!-- GIAO DIỆN QUẢN TRỊ (SIDEBAR + MAIN CONTENT)    -->
-        <!-- ============================================== -->
-        <!-- 1. SIDEBAR -->
+        <!-- SIDEBAR -->
         <div class="sidebar d-flex flex-column">
             <div class="sidebar-header">
                 <h4 class="mb-0 fw-bold text-primary"><i class="bi bi-shield-lock-fill"></i> DocSecure</h4>
             </div>
 
             <!-- Thông tin User -->
-            <div class="user-panel mt-3">
-                <div class="fs-4"><i class="bi bi-person-circle"></i></div>
-                <div style="overflow: hidden;">
-                    <div class="fw-bold text-truncate" id="layoutUserName" style="max-width: 140px;">Đang tải...</div>
-                    <small class="text-success" id="layoutUserRole"><i class="bi bi-circle-fill" style="font-size: 8px;"></i> Online</small>
+            <div class="p-3">
+                <div class="d-flex align-items-center p-2 bg-dark rounded">
+                    <div class="fs-4 me-2"><i class="bi bi-person-circle"></i></div>
+                    <div style="overflow: hidden;">
+                        <div class="fw-bold text-truncate" id="layoutUserName" style="max-width: 150px; font-size: 0.95rem;">Đang tải...</div>
+                        <small class="text-success" id="layoutUserRole" style="font-size: 0.75rem;">● Online</small>
+                    </div>
                 </div>
             </div>
 
             <!-- Menu -->
             <div class="sidebar-menu flex-grow-1">
-                <a href="/DocumentManagement" class="sidebar-link @(currentPage.Contains("document") ? "active" : "")">
+                <a href="/" class="sidebar-link @(currentPage == "/index" || currentPage == "/" ? "active" : "")">
+                    <i class="bi bi-speedometer2"></i> Tổng quan
+                </a>
+                <a href="/Document/DocumentManagement" class="sidebar-link @(currentPage.Contains("document") ? "active" : "")">
                     <i class="bi bi-files"></i> Quản lý văn bản
                 </a>
-
-                <a href="/DepartmentManagement" class="sidebar-link d-none admin-only @(currentPage.Contains("department") ? "active" : "")">
+                <a href="/Department/DepartmentManagement" class="sidebar-link d-none admin-only @(currentPage.Contains("department") ? "active" : "")">
                     <i class="bi bi-building-gear"></i> Quản lý phòng ban
-                </a>
-
-                <a href="#" class="sidebar-link">
-                    <i class="bi bi-gear"></i> Cài đặt hệ thống
                 </a>
             </div>
 
-            <!-- Nút Đăng xuất -->
+            <!-- Logout -->
             <div class="p-3 border-top border-secondary">
-                <button onclick="layoutLogout()" class="btn btn-danger w-100">
+                <button onclick="layoutLogout()" class="btn btn-danger w-100 btn-sm">
                     <i class="bi bi-box-arrow-left"></i> Đăng xuất
                 </button>
             </div>
         </div>
 
-        <!-- 2. MAIN CONTENT -->
+        <!-- MAIN CONTENT -->
         <div class="main-content">
-            <!-- Topbar Mobile -->
+            <!-- Mobile Toggle -->
             <nav class="navbar navbar-light bg-white shadow-sm mb-4 d-md-none rounded">
                 <div class="container-fluid">
                     <button class="btn btn-outline-primary" id="sidebarToggle">
@@ -163,16 +148,13 @@
                 </div>
             </nav>
 
-            <main role="main" class="pb-3">
+            <main role="main">
                 @RenderBody()
             </main>
         </div>
     }
     else
     {
-        <!-- ============================================== -->
-        <!-- GIAO DIỆN ĐĂNG NHẬP (CHỈ HIỆN CONTENT)         -->
-        <!-- ============================================== -->
         <main role="main" class="container">
             @RenderBody()
         </main>
@@ -180,36 +162,62 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // --- LOGIC LAYOUT CHUNG ---
         const layoutToken = localStorage.getItem('token');
-        const isAuthPage = @(isAuthPage.ToString().ToLower()); // Biến từ C# -> JS
+        const isAuthPage = @(isAuthPage.ToString().ToLower());
+
+        // --- HÀM GIẢI MÃ TOKEN (HỖ TRỢ TIẾNG VIỆT UTF-8) ---
+        // Thay thế hoàn toàn cho atob() đơn thuần
+        function parseJwt(token) {
+            try {
+                var base64Url = token.split('.')[1];
+                var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                var jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+
+                return JSON.parse(jsonPayload);
+            } catch (e) {
+                console.error("Lỗi giải mã Token:", e);
+                return null;
+            }
+        }
 
         if (layoutToken) {
-            try {
-                const payload = JSON.parse(atob(layoutToken.split('.')[1]));
-                const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-                const name = payload.unique_name || payload.name || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || payload.email || 'User';
+            // Sử dụng hàm giải mã mới
+            const payload = parseJwt(layoutToken);
 
-                // Chỉ cập nhật giao diện nếu đang ở trang Quản trị (có element layoutUserName)
+            if (payload) {
+                // Lấy Role
+                const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+
+                // Lấy Tên (Ưu tiên unique_name vì AuthController đang gán FullName vào đây)
+                const name = payload.unique_name
+                          || payload.name
+                          || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
+                          || payload.email
+                          || 'User';
+
+                // Cập nhật giao diện
                 const nameEl = document.getElementById('layoutUserName');
                 const roleEl = document.getElementById('layoutUserRole');
 
                 if (nameEl && roleEl) {
-                    nameEl.innerText = name;
+                    nameEl.innerText = name; // Giờ sẽ hiển thị đúng tiếng Việt
+
                     roleEl.innerHTML = role === 'Admin'
                         ? '<i class="bi bi-circle-fill text-warning" style="font-size: 8px;"></i> Quản trị viên'
                         : '<i class="bi bi-circle-fill text-success" style="font-size: 8px;"></i> Nhân viên';
 
+                    // Hiện menu Admin nếu cần
                     if (role === 'Admin') {
                         document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('d-none'));
                     }
                 }
-            } catch (e) { console.error(e); }
-        } else {
-            // Nếu không có token và KHÔNG phải trang Login/Register thì đá về Login
-            if (!isAuthPage) {
-                window.location.href = '/Login';
+            } else {
+                console.warn("Token không hợp lệ");
             }
+        } else if (!isAuthPage) {
+            window.location.href = '/Login';
         }
 
         function layoutLogout() {

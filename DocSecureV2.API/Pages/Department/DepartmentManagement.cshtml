@@ -14,7 +14,7 @@
                     <thead class="table-light">
                         <tr>
                             <th style="width: 50px;">ID</th>
-                            <th>Tên phòng ban</th>
+                            <th style="width: 200px;">Tên phòng ban</th>
                             <th>Mô tả</th>
                             <th style="width: 150px;">Hành động</th>
                         </tr>
@@ -42,7 +42,7 @@
 
                 <div class="mb-3">
                     <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
-                    <textarea id="deptDesc" class="form-control" rows="3" placeholder="Mô tả chức năng nhiệm vụ..."></textarea>
+                    <textarea id="deptDesc" class="form-control" rows="4" placeholder="Mô tả chức năng, nhiệm vụ..."></textarea>
                 </div>
 
                 <div class="d-grid gap-2">
@@ -63,51 +63,84 @@
     <script>
         const token = localStorage.getItem('token');
 
-        // 1. KIỂM TRA QUYỀN ADMIN (BẮT BUỘC)
+        // 1. KIỂM TRA QUYỀN ADMIN (CÓ HIỂN THỊ ROLE HIỆN TẠI)
         if (!token) {
+            console.warn("Chưa có token, chuyển về Login");
             window.location.href = '/Login';
         } else {
             try {
                 const payload = JSON.parse(atob(token.split('.')[1]));
+                // Ưu tiên role ngắn (role), fallback sang role dài (URI)
                 const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
 
+                // Debug Role ra console để kiểm tra
+                console.log("Current User Role:", role);
+
                 if (role !== 'Admin') {
-                    alert('⛔ BẠN KHÔNG CÓ QUYỀN TRUY CẬP TRANG NÀY!');
-                    window.location.href = '/'; // Đá về trang chủ
+                    // Thông báo chi tiết cho người dùng biết họ đang là gì
+                    alert(`⛔ TỪ CHỐI TRUY CẬP!\n\nVai trò hiện tại của bạn là: '${role}'\nTrang này yêu cầu quyền: 'Admin'\n\n👉 Nếu bạn vừa được cấp quyền, vui lòng Đăng xuất và Đăng nhập lại.`);
+                    window.location.href = '/';
                 }
             } catch (e) {
-                console.error(e);
+                console.error("Lỗi parse token:", e);
                 window.location.href = '/Login';
             }
         }
 
         loadDepts();
 
+        // Hàm xử lý lỗi API
+        function handleApiError(res) {
+            if (res.status === 401) {
+                console.error("Lỗi 401: Unauthorized");
+                localStorage.removeItem('token');
+                window.location.href = '/Login';
+                return true;
+            }
+            if (res.status === 403) {
+                console.error("Lỗi 403: Forbidden");
+                alert("⛔ Lỗi Phân Quyền Server (403): \nServer từ chối yêu cầu.\n\nCó thể Token hiện tại đã cũ hoặc Server không nhận diện được quyền Admin.\n👉 Vui lòng ĐĂNG XUẤT và ĐĂNG NHẬP LẠI.");
+                return true;
+            }
+            return false;
+        }
+
         // 2. TẢI DANH SÁCH
         async function loadDepts() {
             try {
+                console.log("Đang tải danh sách phòng ban...");
                 const res = await fetch('/api/Departments', {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
-                if (res.status === 401) { localStorage.removeItem('token'); window.location.href = '/Login'; return; }
-                if (!res.ok) return;
+                if (handleApiError(res)) return;
+
+                if (!res.ok) {
+                    console.error("Lỗi tải danh sách:", res.status, res.statusText);
+                    return;
+                }
 
                 const depts = await res.json();
                 const tbody = document.getElementById('deptTable');
                 tbody.innerHTML = '';
 
                 depts.forEach(d => {
+                    const safeName = (d.name || "").replace(/'/g, "\\'");
+                    const desc = d.description || d.Description || "";
+                    const safeDesc = desc.replace(/'/g, "\\'").replace(/\n/g, " ");
+
                     const row = `
                         <tr>
                             <td><span class="badge bg-secondary">${d.id}</span></td>
                             <td class="fw-bold text-primary">${d.name}</td>
-                            <td class="text-muted small">${d.description || '-'}</td>
+                            <td class="text-muted small">${desc || '<i class="text-black-50">Không có mô tả</i>'}</td>
                             <td>
-                                <button class="btn btn-sm btn-warning me-1" onclick="editDept(${d.id}, '${d.name}', '${d.description || ''}')">
+                                <button class="btn btn-sm btn-warning me-1"
+                                    onclick="editDept(${d.id}, '${safeName}', '${safeDesc}')" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="btn btn-sm btn-danger" onclick="deleteDept(${d.id}, '${d.name}')">
+                                <button class="btn btn-sm btn-danger"
+                                    onclick="deleteDept(${d.id}, '${safeName}')" title="Xóa">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </td>
@@ -115,12 +148,13 @@
                     `;
                     tbody.innerHTML += row;
                 });
-            } catch (err) { console.error(err); }
+            } catch (err) { console.error("Exception loadDepts:", err); }
         }
 
         // 3. THÊM HOẶC SỬA
         document.getElementById('deptForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+
             const btn = document.getElementById('btnSubmit');
             const originalText = btn.innerHTML;
             btn.disabled = true;
@@ -135,14 +169,23 @@
                 const url = isUpdate ? `/api/Departments/${id}` : '/api/Departments';
                 const method = isUpdate ? 'PUT' : 'POST';
 
+                const payload = {
+                    id: isUpdate ? parseInt(id) : 0,
+                    name: name,
+                    description: desc,
+                    code: isUpdate ? undefined : ("DEPT_" + Math.floor(Math.random() * 10000))
+                };
+
                 const res = await fetch(url, {
                     method: method,
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ id: id, name: name, description: desc })
+                    body: JSON.stringify(payload)
                 });
+
+                if (handleApiError(res)) return;
 
                 if (res.ok) {
                     alert('✅ Thành công!');
@@ -150,7 +193,7 @@
                     loadDepts();
                 } else {
                     const txt = await res.text();
-                    alert('❌ Lỗi: ' + txt);
+                    alert(`❌ Lỗi (${res.status}): ${txt}`);
                 }
             } catch (err) {
                 alert('Lỗi kết nối server');
@@ -170,12 +213,14 @@
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
+                if (handleApiError(res)) return;
+
                 if (res.ok) {
                     alert('✅ Đã xóa thành công!');
                     loadDepts();
                 } else {
                     const txt = await res.text();
-                    alert('❌ Không thể xóa: ' + txt);
+                    alert(`❌ Không thể xóa (${res.status}): ${txt}`);
                 }
             } catch (err) { alert('Lỗi kết nối server'); }
         }
@@ -194,6 +239,7 @@
             btn.classList.replace('btn-primary', 'btn-warning');
 
             document.getElementById('btnCancel').classList.remove('d-none');
+            document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
         }
 
         // 6. RESET FORM

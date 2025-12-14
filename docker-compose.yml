@@ -1,4 +1,5 @@
 version: '3.8'
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,7 +9,7 @@ services:
       POSTGRES_PASSWORD: Password123!
       POSTGRES_DB: doc_db
     ports:
-      - "5433:5432" # Dùng cổng 5433 cho an toàn
+      - "5433:5432" # Map cổng 5433 máy host -> 5432 container
     volumes:
       - pg_data_v2:/var/lib/postgresql/data
     networks:
@@ -18,7 +19,7 @@ services:
     image: redis:alpine
     container_name: v2_redis
     ports:
-      - "6380:6379" # Dùng cổng 6380
+      - "6380:6379"
     networks:
       - v2_net
 
@@ -29,8 +30,7 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
-      # THÊM DÒNG NÀY (Cho phép mọi nguồn truy cập file - Dùng * cho dev, Production sẽ điền domain thật)
-      MINIO_API_CORS_ALLOW_ORIGIN: "*" 
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -40,13 +40,14 @@ services:
       - v2_net
       
   mailpit:
-      image: axllent/mailpit
-      container_name: v2_mailpit
-      ports:
-        - "8025:8025" # Cổng Web UI (để xem mail)
-        - "1025:1025" # Cổng SMTP (để code gửi mail vào)
-      networks:
-        - v2_net
+    image: axllent/mailpit
+    container_name: v2_mailpit
+    ports:
+      - "8025:8025" # UI
+      - "1025:1025" # SMTP
+    networks:
+      - v2_net
+
 volumes:
   pg_data_v2:
   minio_data_v2:

@@ -12,6 +12,8 @@ namespace DocSecureV2.Domain.Entities
 
         [Required]
         [MaxLength(20)]
-        public string Code { get; set; } = string.Empty; 
+        public string Code { get; set; } = string.Empty;
+        [MaxLength(500)]
+        public string Description { get; set; }
     }
 }

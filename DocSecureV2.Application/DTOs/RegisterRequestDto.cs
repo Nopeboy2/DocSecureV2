@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace DocSecureV2.Application.DTOs
 {
     // RegisterDto.cs
-    public class RegisterDto
+    public class RegisterRequestDto
     {
         [Required(ErrorMessage = "Vui lòng nhập Email")]
         [EmailAddress(ErrorMessage = "Email không đúng định dạng")]
@@ -21,6 +21,7 @@ namespace DocSecureV2.Application.DTOs
         [Required(ErrorMessage = "Vui lòng nhập họ tên")]
         public string FullName { get; set; } = string.Empty;
 
-        public int DepartmentId { get; set; }
+        [Required]
+        public string Department { get; set; } = string.Empty;
     }
 }

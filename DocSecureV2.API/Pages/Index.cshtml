@@ -67,7 +67,7 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <h6 class="text-white-50">Phòng ban</h6>
-                            <h2 class="fw-bold mb-0">4</h2>
+                            <h2 class="fw-bold mb-0" id="statDepts">...</h2>
                         </div>
                         <i class="bi bi-building fs-1 opacity-50"></i>
                     </div>
@@ -76,9 +76,8 @@
         </div>
     </div>
 
-    <!-- SECTION: SHORTCUTS & INFO -->
+    <!-- SECTION: SHORTCUTS -->
     <div class="row">
-        <!-- Khối bên trái: Lối tắt -->
         <div class="col-md-8">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white py-3">
@@ -88,14 +87,15 @@
                     <i class="bi bi-cloud-arrow-up text-primary mb-3" style="font-size: 3rem;"></i>
                     <h5 class="fw-bold">Bạn cần xử lý văn bản ngay?</h5>
                     <p class="text-muted mb-4">Truy cập vào trang quản lý để xem, sửa, xóa hoặc tải lên tài liệu mới.</p>
-                    <a href="/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
+
+                    <!-- Đường dẫn trỏ đúng vào thư mục Document -->
+                    <a href="/Document/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
                         <i class="bi bi-arrow-right-circle me-2"></i> Đi tới Quản lý văn bản
                     </a>
                 </div>
             </div>
         </div>
 
-        <!-- Khối bên phải: Thông báo / Tin tức -->
         <div class="col-md-4">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white py-3">
@@ -125,69 +125,83 @@
 
 @section Scripts {
     <script>
-        // 1. Kiểm tra đăng nhập
         const token = localStorage.getItem('token');
-        if (!token) {
-            window.location.href = '/Login';
-        }
+        if (!token) window.location.href = '/Login';
 
-        // 2. Hiển thị tên User từ Token
-        if (token) {
+        // --- HÀM GIẢI MÃ TOKEN (FIX LỖI FONT TIẾNG VIỆT) ---
+        function parseJwt(token) {
             try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                // Tìm tên trong các claim phổ biến
-                const name = payload.unique_name || payload.name || payload.email || 'Người dùng';
-                document.getElementById('dashUserName').innerText = name;
-            } catch(e) {
-                console.error("Lỗi đọc tên user", e);
+                var base64Url = token.split('.')[1];
+                var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                var jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+                return JSON.parse(jsonPayload);
+            } catch (e) {
+                return null;
             }
         }
 
-        // 3. Load thống kê (Gọi API lấy danh sách rồi đếm)
+        // --- HIỂN THỊ TÊN USER ---
+        if (token) {
+            const payload = parseJwt(token);
+            if (payload) {
+                // Ưu tiên unique_name (nơi chứa FullName tiếng Việt), sau đó đến các trường khác
+                const name = payload.unique_name
+                          || payload.name
+                          || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
+                          || payload.email
+                          || 'User';
+
+                document.getElementById('dashUserName').innerText = name;
+            }
+        }
+
+        // --- TẢI THỐNG KÊ ---
         async function loadStats() {
             try {
-                const res = await fetch('/api/Documents', {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
-                if(res.ok) {
-                    const docs = await res.json();
-
-                    // Tính toán số liệu
+                // 1. Thống kê Văn bản
+                const resDocs = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` } });
+                if(resDocs.ok) {
+                    const docs = await resDocs.json();
                     const total = docs.length;
                     const published = docs.filter(d => d.status === 'Published').length;
                     const draft = docs.filter(d => d.status === 'Draft').length;
 
-                    // Hiển thị lên giao diện
-                    // Hiệu ứng đếm số (tùy chọn) hoặc gán trực tiếp
                     animateValue("statTotalDocs", 0, total, 1000);
                     animateValue("statPublished", 0, published, 1000);
                     animateValue("statDraft", 0, draft, 1000);
                 }
-            } catch(err) {
-                console.error("Lỗi tải thống kê", err);
-                document.getElementById('statTotalDocs').innerText = "0";
-            }
+
+                // 2. Thống kê Phòng ban
+                const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                if(resDepts.ok) {
+                    const depts = await resDepts.json();
+                    document.getElementById('statDepts').innerText = depts.length;
+                } else {
+                    document.getElementById('statDepts').innerText = "-";
+                }
+            } catch(err) { console.error(err); }
         }
 
-        // Hàm hiệu ứng chạy số cho đẹp mắt
         function animateValue(id, start, end, duration) {
-            if (start === end) return;
+            if (start === end) {
+                document.getElementById(id).innerHTML = end;
+                return;
+            }
             const range = end - start;
             let current = start;
             const increment = end > start ? 1 : -1;
             const stepTime = Math.abs(Math.floor(duration / range));
             const obj = document.getElementById(id);
+
             const timer = setInterval(function() {
                 current += increment;
                 obj.innerHTML = current;
-                if (current == end) {
-                    clearInterval(timer);
-                }
+                if (current == end) clearInterval(timer);
             }, stepTime);
         }
 
-        // Chạy ngay khi tải trang
         loadStats();
     </script>
 }
