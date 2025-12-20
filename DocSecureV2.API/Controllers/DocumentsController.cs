@@ -30,16 +30,15 @@ namespace DocSecureV2.API.Controllers
 
         // GET: api/documents
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] string? search, [FromQuery] int? folderId)
         {
             // 1. Khởi tạo truy vấn
             var query = _context.Documents
                 .Include(d => d.Department)
-                .Include(d => d.Folder) // Quan trọng: Join bảng Folder để lấy tên kho
+                .Include(d => d.Folder)
                 .AsQueryable();
 
-            // 2. PHÂN QUYỀN DỮ LIỆU (Data Authorization)
-            // Nếu không phải Admin, chỉ được xem văn bản liên quan đến mình
+            // 2. PHÂN QUYỀN DỮ LIỆU
             if (!User.IsInRole("Admin"))
             {
                 var userIdStr = _currentUserService.UserId;
@@ -47,19 +46,26 @@ namespace DocSecureV2.API.Controllers
 
                 if (Guid.TryParse(userIdStr, out var userId) && int.TryParse(deptIdStr, out var deptId))
                 {
-                    // Logic: Xem văn bản của chính mình tạo HOẶC văn bản Public của phòng mình
                     query = query.Where(d =>
                         d.CreatedBy == userId ||
                         (d.DepartmentId == deptId && d.Status == "Published")
                     );
                 }
-                else
-                {
-                    return Ok(new List<object>()); // Token lỗi -> Trả về rỗng
-                }
+                else return Ok(new List<object>());
             }
 
-            // 3. Lấy dữ liệu
+            // 3. TÌM KIẾM & LỌC
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(d => d.Title.ToLower().Contains(search.ToLower()));
+            }
+
+            if (folderId.HasValue && folderId.Value > 0)
+            {
+                query = query.Where(d => d.FolderId == folderId.Value);
+            }
+
+            // 4. Lấy dữ liệu
             var docs = await query.OrderByDescending(d => d.CreatedAt).ToListAsync();
 
             var result = new List<object>();
@@ -75,9 +81,9 @@ namespace DocSecureV2.API.Controllers
                     doc.Status,
                     Department = doc.Department?.Name ?? "Chưa phân loại",
 
-                    // Thêm thông tin Kho
                     FolderName = doc.Folder?.Name ?? "Chưa phân loại",
                     FolderCode = doc.Folder?.Code ?? "",
+                    FolderId = doc.FolderId, // Trả về ID để giao diện bind vào form sửa
 
                     DownloadUrl = downloadUrl,
                     PreviewUrl = previewUrl,
@@ -98,14 +104,23 @@ namespace DocSecureV2.API.Controllers
             if (request.File == null || request.File.Length == 0)
                 return BadRequest("Vui lòng chọn file");
 
-            // --- THAY ĐỔI LOGIC: CỐ ĐỊNH PHÒNG BAN THEO TÀI KHOẢN ---
-            // Bất kể giao diện gửi lên gì, Backend sẽ tự lấy ID phòng ban từ Token của người dùng.
-            // Điều này ngăn chặn việc User phòng IT giả mạo request để up bài cho phòng Kế toán.
-            if (!int.TryParse(_currentUserService.DepartmentId, out int deptId))
+            int deptId = 0;
+
+            // --- LOGIC PHÂN QUYỀN CHỌN PHÒNG BAN ---
+            // 1. Nếu là Admin VÀ có gửi tên phòng ban -> Tìm ID theo tên đó
+            if (User.IsInRole("Admin") && !string.IsNullOrEmpty(request.Department))
             {
-                return BadRequest("Không thể xác định phòng ban của bạn. Vui lòng đăng nhập lại.");
+                var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
+                if (dept == null) return BadRequest($"Không tìm thấy phòng ban: {request.Department}");
+                deptId = dept.Id;
             }
-            // --------------------------------------------------------
+            // 2. Ngược lại (User thường) -> Bắt buộc lấy theo Token
+            else
+            {
+                if (!int.TryParse(_currentUserService.DepartmentId, out deptId))
+                    return BadRequest("Không thể xác định phòng ban của bạn. Vui lòng đăng nhập lại.");
+            }
+            // ----------------------------------------
 
             // Upload MinIO
             using var stream = request.File.OpenReadStream();
@@ -119,14 +134,14 @@ namespace DocSecureV2.API.Controllers
                 Title = request.Title,
                 Status = request.Status,
                 MinioObjectName = minioFileName,
+                DepartmentId = deptId,
 
-                DepartmentId = deptId, // Luôn dùng ID chính chủ
-                FolderId = request.FolderId, // Kho tài liệu (nếu có)
+                FolderId = request.FolderId, // Lưu kho tài liệu
 
                 FileSize = request.File.Length,
                 ContentType = request.File.ContentType,
                 CreatedBy = userId,
-                CreatedAt = DateTime.UtcNow.AddHours(7)
+                CreatedAt = DateTime.UtcNow
             };
 
             _context.Documents.Add(newDoc);
@@ -154,14 +169,15 @@ namespace DocSecureV2.API.Controllers
             existingDoc.Title = request.Title;
             existingDoc.Status = request.Status;
 
+            // --- CẬP NHẬT KHO TÀI LIỆU ---
+            existingDoc.FolderId = request.FolderId;
+            // -----------------------------
+
             // Chỉ Admin mới được quyền chuyển văn bản sang phòng ban khác
             if (User.IsInRole("Admin") && !string.IsNullOrEmpty(request.Department))
             {
                 var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
-                if (dept != null)
-                {
-                    existingDoc.DepartmentId = dept.Id;
-                }
+                if (dept != null) existingDoc.DepartmentId = dept.Id;
             }
 
             _context.Documents.Update(existingDoc);
@@ -183,13 +199,22 @@ namespace DocSecureV2.API.Controllers
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound("Văn bản không tồn tại.");
 
-            // Xóa file trên MinIO (nếu cần)
-            // try { await _fileStorage.DeleteFileAsync(doc.MinioObjectName); } catch {}
-
             _context.Documents.Remove(doc);
             await _context.SaveChangesAsync();
 
             return Ok(new { Message = "Đã xóa văn bản thành công." });
         }
+    }
+
+    // DTO Helper Classes
+    public class UpdateDocumentDto
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string Department { get; set; } = string.Empty;
+
+        // Bổ sung trường này để nhận ID kho khi sửa
+        public int? FolderId { get; set; }
     }
 }

@@ -1,60 +1,86 @@
 ﻿@page
 @{
-    Layout = "Shared/_Layout";
+    Layout = "_Layout";
     ViewData["Title"] = "Quản lý phòng ban";
 }
 
-<div class="row pt-2">
-    <!-- CỘT TRÁI: DANH SÁCH PHÒNG BAN -->
-    <div class="col-md-8">
-        <div class="card p-3 shadow-sm border-0">
-            <h5 class="text-primary mb-3"><i class="bi bi-building"></i> Danh sách phòng ban</h5>
-            <div class="table-responsive">
-                <table class="table table-hover mt-3 align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width: 50px;">ID</th>
-                            <th style="width: 200px;">Tên phòng ban</th>
-                            <th>Mô tả</th>
-                            <th style="width: 150px;">Hành động</th>
-                        </tr>
-                    </thead>
-                    <tbody id="deptTable">
-                        <!-- JS sẽ đổ dữ liệu vào đây -->
-                    </tbody>
-                </table>
+<!-- Thư viện SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<!-- 1. THANH CÔNG CỤ -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="searchKeyword" class="form-control border-start-0" placeholder="Tìm kiếm tên phòng ban..." onkeyup="handleSearch()">
+                </div>
+            </div>
+            <div class="col-md-6 text-end">
+                <button class="btn btn-primary fw-bold px-4" onclick="openCreateModal()">
+                    <i class="bi bi-plus-circle me-2"></i> Thêm phòng ban
+                </button>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- CỘT PHẢI: FORM THÊM / SỬA -->
-    <div class="col-md-4">
-        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
-            <h5 class="mb-3 text-primary" id="formTitle">➕ Thêm phòng ban mới</h5>
+<!-- 2. DANH SÁCH PHÒNG BAN -->
+<div class="card p-3 shadow-sm border-0">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="text-primary mb-0"><i class="bi bi-building"></i> Danh sách phòng ban</h5>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadDepts()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
+    </div>
 
-            <form id="deptForm">
-                <input type="hidden" id="deptId" value="0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 10%">ID</th>
+                    <th style="width: 15%">Mã</th>
+                    <th style="width: 25%">Tên phòng ban</th>
+                    <th style="width: 35%">Mô tả</th>
+                    <th style="width: 15%" class="text-end">Hành động</th>
+                </tr>
+            </thead>
+            <tbody id="deptTable"></tbody>
+        </table>
+        <div id="noData" class="text-center py-5 d-none">
+            <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+            <p class="text-muted mt-2">Không tìm thấy dữ liệu.</p>
+        </div>
+    </div>
+</div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Tên phòng ban</label>
-                    <input type="text" id="deptName" class="form-control" placeholder="Ví dụ: Phòng Kế Toán" required>
-                </div>
+<!-- 3. MODAL THÊM / SỬA -->
+<div class="modal fade" id="deptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="modalTitle">➕ Thêm phòng ban mới</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="deptForm" novalidate>
+                    <input type="hidden" id="deptId" value="0">
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
-                    <textarea id="deptDesc" class="form-control" rows="4" placeholder="Mô tả chức năng, nhiệm vụ..."></textarea>
-                </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Tên phòng ban <span class="text-danger">*</span></label>
+                        <input type="text" id="deptName" class="form-control" placeholder="Ví dụ: Phòng Kế Toán" required>
+                        <div class="invalid-feedback">Vui lòng nhập tên phòng ban.</div>
+                    </div>
 
-                <div class="d-grid gap-2">
-                    <button type="submit" id="btnSubmit" class="btn btn-primary fw-bold">
-                        <i class="bi bi-save"></i> Lưu thông tin
-                    </button>
-
-                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">
-                        <i class="bi bi-x-circle"></i> Hủy bỏ
-                    </button>
-                </div>
-            </form>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
+                        <textarea id="deptDesc" class="form-control" rows="4" placeholder="Mô tả chức năng, nhiệm vụ..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSubmit" class="btn btn-primary fw-bold" onclick="submitForm()">Lưu thông tin</button>
+            </div>
         </div>
     </div>
 </div>
@@ -62,103 +88,122 @@
 @section Scripts {
     <script>
         const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/Login';
 
-        // 1. KIỂM TRA QUYỀN ADMIN (CÓ HIỂN THỊ ROLE HIỆN TẠI)
-        if (!token) {
-            console.warn("Chưa có token, chuyển về Login");
-            window.location.href = '/Login';
-        } else {
+        let deptModal;
+        let allDepts = []; // Cache dữ liệu để tìm kiếm Client-side
+
+        // Init
+        document.addEventListener('DOMContentLoaded', function() {
+            var modalEl = document.getElementById('deptModal');
+            if(modalEl) deptModal = new bootstrap.Modal(modalEl);
+
+            // Check Admin
             try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                // Ưu tiên role ngắn (role), fallback sang role dài (URI)
-                const role = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-
-                // Debug Role ra console để kiểm tra
-                console.log("Current User Role:", role);
-
+                const p = JSON.parse(atob(token.split('.')[1]));
+                const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
                 if (role !== 'Admin') {
-                    // Thông báo chi tiết cho người dùng biết họ đang là gì
-                    alert(`⛔ TỪ CHỐI TRUY CẬP!\n\nVai trò hiện tại của bạn là: '${role}'\nTrang này yêu cầu quyền: 'Admin'\n\n👉 Nếu bạn vừa được cấp quyền, vui lòng Đăng xuất và Đăng nhập lại.`);
-                    window.location.href = '/';
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Từ chối truy cập',
+                        text: 'Chỉ Admin mới được truy cập trang này!',
+                        showConfirmButton: false,
+                        timer: 2000
+                    }).then(() => window.location.href = '/');
                 }
-            } catch (e) {
-                console.error("Lỗi parse token:", e);
-                window.location.href = '/Login';
+            } catch(e) { window.location.href = '/Login'; }
+
+            loadDepts();
+        });
+
+        // --- VALIDATION ---
+        function validateForm() {
+            let isValid = true;
+            const form = document.getElementById('deptForm');
+            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+            const name = document.getElementById('deptName');
+            if (!name.value.trim()) {
+                name.classList.add('is-invalid');
+                isValid = false;
             }
+            return isValid;
         }
 
-        loadDepts();
-
-        // Hàm xử lý lỗi API
-        function handleApiError(res) {
-            if (res.status === 401) {
-                console.error("Lỗi 401: Unauthorized");
-                localStorage.removeItem('token');
-                window.location.href = '/Login';
-                return true;
-            }
-            if (res.status === 403) {
-                console.error("Lỗi 403: Forbidden");
-                alert("⛔ Lỗi Phân Quyền Server (403): \nServer từ chối yêu cầu.\n\nCó thể Token hiện tại đã cũ hoặc Server không nhận diện được quyền Admin.\n👉 Vui lòng ĐĂNG XUẤT và ĐĂNG NHẬP LẠI.");
-                return true;
-            }
-            return false;
-        }
-
-        // 2. TẢI DANH SÁCH
+        // --- LOAD DATA ---
         async function loadDepts() {
             try {
-                console.log("Đang tải danh sách phòng ban...");
                 const res = await fetch('/api/Departments', {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
-                if (handleApiError(res)) return;
-
-                if (!res.ok) {
-                    console.error("Lỗi tải danh sách:", res.status, res.statusText);
-                    return;
+                if (res.ok) {
+                    allDepts = await res.json(); // Lưu vào biến toàn cục
+                    renderTable(allDepts);
+                } else {
+                    if (res.status === 401) {
+                        window.location.href = '/Login';
+                    } else {
+                        console.error("Lỗi tải danh sách");
+                    }
                 }
+            } catch (err) { console.error(err); }
+        }
 
-                const depts = await res.json();
-                const tbody = document.getElementById('deptTable');
-                tbody.innerHTML = '';
+        // Render bảng
+        function renderTable(data) {
+            const tbody = document.getElementById('deptTable');
+            const noData = document.getElementById('noData');
+            tbody.innerHTML = '';
 
-                depts.forEach(d => {
+            if (data.length === 0) {
+                noData.classList.remove('d-none');
+            } else {
+                noData.classList.add('d-none');
+                data.forEach(d => {
                     const safeName = (d.name || "").replace(/'/g, "\\'");
-                    const desc = d.description || d.Description || "";
-                    const safeDesc = desc.replace(/'/g, "\\'").replace(/\n/g, " ");
+                    const safeDesc = (d.description || "").replace(/'/g, "\\'").replace(/\n/g, " ");
+                    const code = d.code || d.Code || "-";
 
-                    const row = `
+                    tbody.innerHTML += `
                         <tr>
                             <td><span class="badge bg-secondary">${d.id}</span></td>
-                            <td class="fw-bold text-primary">${d.name}</td>
-                            <td class="text-muted small">${desc || '<i class="text-black-50">Không có mô tả</i>'}</td>
-                            <td>
-                                <button class="btn btn-sm btn-warning me-1"
+                            <td><code class="text-primary fw-bold">${code}</code></td>
+                            <td class="fw-bold text-dark">${d.name}</td>
+                            <td class="text-muted small">${d.description || '<i class="text-black-50">Không có mô tả</i>'}</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-primary me-1"
                                     onclick="editDept(${d.id}, '${safeName}', '${safeDesc}')" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="btn btn-sm btn-danger"
+                                <button class="btn btn-sm btn-outline-danger"
                                     onclick="deleteDept(${d.id}, '${safeName}')" title="Xóa">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </td>
                         </tr>
                     `;
-                    tbody.innerHTML += row;
                 });
-            } catch (err) { console.error("Exception loadDepts:", err); }
+            }
         }
 
-        // 3. THÊM HOẶC SỬA
-        document.getElementById('deptForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        // Tìm kiếm Client-side (Nhanh hơn cho danh sách nhỏ)
+        function handleSearch() {
+            const keyword = document.getElementById('searchKeyword').value.toLowerCase();
+            const filtered = allDepts.filter(d =>
+                (d.name && d.name.toLowerCase().includes(keyword)) ||
+                (d.code && d.code.toLowerCase().includes(keyword))
+            );
+            renderTable(filtered);
+        }
+
+        // --- SUBMIT ---
+        async function submitForm() {
+            if (!validateForm()) return;
 
             const btn = document.getElementById('btnSubmit');
             const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ Đang xử lý...';
+            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang lưu...';
 
             const id = document.getElementById('deptId').value;
             const name = document.getElementById('deptName').value;
@@ -172,8 +217,7 @@
                 const payload = {
                     id: isUpdate ? parseInt(id) : 0,
                     name: name,
-                    description: desc,
-                    code: isUpdate ? undefined : ("DEPT_" + Math.floor(Math.random() * 10000))
+                    description: desc
                 };
 
                 const res = await fetch(url, {
@@ -185,76 +229,86 @@
                     body: JSON.stringify(payload)
                 });
 
-                if (handleApiError(res)) return;
-
                 if (res.ok) {
-                    alert('✅ Thành công!');
-                    resetForm();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Thành công!',
+                        text: isUpdate ? 'Cập nhật phòng ban thành công.' : 'Thêm mới phòng ban thành công.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                    deptModal.hide();
                     loadDepts();
                 } else {
                     const txt = await res.text();
-                    alert(`❌ Lỗi (${res.status}): ${txt}`);
+                    Swal.fire({ icon: 'error', title: 'Lỗi', text: txt });
                 }
             } catch (err) {
-                alert('Lỗi kết nối server');
+                Swal.fire({ icon: 'error', title: 'Lỗi hệ thống', text: 'Không thể kết nối server' });
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = originalText;
             }
-        });
-
-        // 4. XÓA
-        async function deleteDept(id, name) {
-            if (!confirm(`⚠️ CẢNH BÁO: Bạn có chắc muốn xóa phòng "${name}"?\nNếu phòng ban này đang có nhân viên hoặc văn bản, việc xóa có thể bị từ chối.`)) return;
-
-            try {
-                const res = await fetch(`/api/Departments/${id}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
-                if (handleApiError(res)) return;
-
-                if (res.ok) {
-                    alert('✅ Đã xóa thành công!');
-                    loadDepts();
-                } else {
-                    const txt = await res.text();
-                    alert(`❌ Không thể xóa (${res.status}): ${txt}`);
-                }
-            } catch (err) { alert('Lỗi kết nối server'); }
         }
 
-        // 5. CHẾ ĐỘ SỬA
+        // --- DELETE ---
+        function deleteDept(id, name) {
+            Swal.fire({
+                title: 'Xóa phòng ban?',
+                text: `Bạn có chắc muốn xóa "${name}"?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Xóa ngay',
+                cancelButtonText: 'Hủy'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const res = await fetch(`/api/Departments/${id}`, {
+                            method: 'DELETE',
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+
+                        if (res.ok) {
+                            Swal.fire('Đã xóa!', 'Phòng ban đã được xóa.', 'success');
+                            loadDepts();
+                        } else {
+                            const txt = await res.text();
+                            Swal.fire('Không thể xóa', txt, 'error');
+                        }
+                    } catch (err) {
+                        Swal.fire('Lỗi', 'Lỗi kết nối server', 'error');
+                    }
+                }
+            });
+        }
+
+        // --- HELPERS ---
+        function openCreateModal() {
+            resetForm();
+            deptModal.show();
+        }
+
         function editDept(id, name, desc) {
+            resetForm();
             document.getElementById('deptId').value = id;
             document.getElementById('deptName').value = name;
             document.getElementById('deptDesc').value = desc;
 
-            document.getElementById('formTitle').innerText = '✏️ Cập nhật phòng ban';
-            document.getElementById('formTitle').className = 'mb-3 text-warning';
+            document.getElementById('modalTitle').innerText = '✏️ Cập nhật phòng ban';
+            document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
 
-            const btn = document.getElementById('btnSubmit');
-            btn.innerHTML = '<i class="bi bi-save"></i> Lưu thay đổi';
-            btn.classList.replace('btn-primary', 'btn-warning');
-
-            document.getElementById('btnCancel').classList.remove('d-none');
-            document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
+            deptModal.show();
         }
 
-        // 6. RESET FORM
         function resetForm() {
             document.getElementById('deptForm').reset();
+            document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
             document.getElementById('deptId').value = "0";
-
-            document.getElementById('formTitle').innerText = '➕ Thêm phòng ban mới';
-            document.getElementById('formTitle').className = 'mb-3 text-primary';
-
-            const btn = document.getElementById('btnSubmit');
-            btn.innerHTML = '<i class="bi bi-save"></i> Lưu thông tin';
-            btn.classList.replace('btn-warning', 'btn-primary');
-
-            document.getElementById('btnCancel').classList.add('d-none');
+            document.getElementById('modalTitle').innerText = '➕ Thêm phòng ban mới';
+            document.getElementById('btnSubmit').innerText = 'Lưu thông tin';
         }
     </script>
 }
