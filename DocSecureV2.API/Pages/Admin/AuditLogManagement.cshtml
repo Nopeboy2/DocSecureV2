@@ -1,0 +1,184 @@
+﻿@page
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Nhật ký hệ thống";
+}
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="mb-0 text-primary fw-bold"><i class="bi bi-clock-history me-2"></i> Lịch sử hoạt động</h5>
+            <small class="text-muted">Theo dõi các hành động quan trọng trong hệ thống</small>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadLogs(1)">
+            <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+        </button>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 15%">Thời gian</th>
+                        <th style="width: 15%">Người thực hiện</th>
+                        <th style="width: 10%">Hành động</th>
+                        <th style="width: 25%">Tài liệu</th>
+                        <th style="width: 35%">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody id="logTable">
+                    <tr><td colspan="5" class="text-center py-4 text-muted">Đang tải dữ liệu...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- THANH PHÂN TRANG -->
+    <div class="card-footer bg-white border-top-0 py-3 d-none" id="paginationArea">
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="text-muted small">
+                Hiển thị <span id="lblStart" class="fw-bold text-dark">0</span> - <span id="lblEnd" class="fw-bold text-dark">0</span>
+                trên tổng <span id="lblTotal" class="fw-bold text-primary">0</span> bản ghi
+            </div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0 justify-content-end" id="paginationUl"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/Login';
+
+        let currentPage = 1;
+        const pageSize = 20; // Số dòng log mỗi trang
+
+        // Bảo vệ Client-side
+        try {
+            const p = JSON.parse(atob(token.split('.')[1]));
+            const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+            if (role !== 'Admin') {
+                alert('⛔ Bạn không có quyền truy cập trang nhật ký!');
+                window.location.href = '/';
+            }
+        } catch(e) { window.location.href = '/Login'; }
+
+        // Gọi hàm load trang đầu tiên
+        loadLogs(1);
+
+        async function loadLogs(page) {
+            if (page) currentPage = page;
+
+            try {
+                // Gọi API lấy log có phân trang
+                const res = await fetch(`/api/Documents/logs?pageIndex=${currentPage}&pageSize=${pageSize}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.ok) {
+                    const responseJson = await res.json();
+                    const logs = responseJson.data || [];
+                    const meta = responseJson.meta;
+
+                    renderTable(logs);
+
+                    if (meta) renderPagination(meta);
+                    else document.getElementById('paginationArea').classList.add('d-none');
+
+                } else {
+                    console.error("Lỗi tải log:", res.status);
+                    document.getElementById('logTable').innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">Không thể tải dữ liệu (${res.status}).</td></tr>`;
+                }
+            } catch(e) {
+                console.error(e);
+                document.getElementById('logTable').innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">Lỗi kết nối đến máy chủ.</td></tr>`;
+            }
+        }
+
+        function formatDateTimeVN(isoString) {
+            if (!isoString) return '';
+            const d = new Date(isoString);
+            // Cộng 7h thủ công để đảm bảo hiển thị đúng giờ VN (nếu server lưu UTC)
+            d.setHours(d.getHours() + 7);
+
+            return d.toLocaleString('vi-VN', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                hour12: false
+            });
+        }
+
+        function renderTable(logs) {
+            const tbody = document.getElementById('logTable');
+
+            if (logs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted"><i class="bi bi-inbox fs-4 d-block mb-2"></i>Chưa có hoạt động nào được ghi lại.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = '';
+            logs.forEach(l => {
+                const dateStr = formatDateTimeVN(l.timestamp);
+
+                let badgeClass = 'bg-secondary';
+                let icon = 'bi-info-circle';
+                let actionName = l.action;
+
+                if (l.action === 'CREATE') { badgeClass = 'bg-success'; icon = 'bi-plus-lg'; actionName = 'Tạo mới'; }
+                else if (l.action === 'UPDATE') { badgeClass = 'bg-warning text-dark'; icon = 'bi-pencil'; actionName = 'Cập nhật'; }
+                else if (l.action === 'DELETE') { badgeClass = 'bg-danger'; icon = 'bi-trash'; actionName = 'Xóa'; }
+                else if (l.action === 'DOWNLOAD') { badgeClass = 'bg-primary'; icon = 'bi-download'; actionName = 'Tải xuống'; }
+                else if (l.action === 'SHARE') { badgeClass = 'bg-info text-dark'; icon = 'bi-share'; actionName = 'Chia sẻ'; }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="small text-muted font-monospace">${dateStr}</td>
+                        <td><div class="fw-bold text-dark">${l.userName}</div></td>
+                        <td>
+                            <span class="badge ${badgeClass} d-inline-flex align-items-center gap-1">
+                                <i class="bi ${icon}"></i> ${actionName}
+                            </span>
+                        </td>
+                        <td class="fw-bold text-primary text-truncate" style="max-width: 200px;" title="${l.documentTitle}">
+                            ${l.documentTitle}
+                        </td>
+                        <td class="small text-muted text-break">${l.details || '-'}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderPagination(meta) {
+            const area = document.getElementById('paginationArea');
+            const ul = document.getElementById('paginationUl');
+
+            if (meta.totalCount === 0) { area.classList.add('d-none'); return; }
+            area.classList.remove('d-none');
+            ul.innerHTML = '';
+
+            const start = (meta.pageIndex - 1) * meta.pageSize + 1;
+            const end = Math.min(start + meta.pageSize - 1, meta.totalCount);
+            document.getElementById('lblStart').innerText = start;
+            document.getElementById('lblEnd').innerText = end;
+            document.getElementById('lblTotal').innerText = meta.totalCount;
+
+            const prevDisabled = meta.pageIndex === 1 ? 'disabled' : '';
+            ul.innerHTML += `<li class="page-item ${prevDisabled}"><button class="page-link" onclick="loadLogs(${meta.pageIndex - 1})">&laquo;</button></li>`;
+
+            let startPage = Math.max(1, meta.pageIndex - 2);
+            let endPage = Math.min(meta.totalPages, meta.pageIndex + 2);
+            if (startPage > 1) ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadLogs(1)">1</button></li>`;
+
+            for (let i = startPage; i <= endPage; i++) {
+                const active = i === meta.pageIndex ? 'active' : '';
+                ul.innerHTML += `<li class="page-item ${active}"><button class="page-link" onclick="loadLogs(${i})">${i}</button></li>`;
+            }
+            if (endPage < meta.totalPages) ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadLogs(${meta.totalPages})">${meta.totalPages}</button></li>`;
+
+            const nextDisabled = meta.pageIndex === meta.totalPages ? 'disabled' : '';
+            ul.innerHTML += `<li class="page-item ${nextDisabled}"><button class="page-link" onclick="loadLogs(${meta.pageIndex + 1})">&raquo;</button></li>`;
+        }
+    </script>
+}

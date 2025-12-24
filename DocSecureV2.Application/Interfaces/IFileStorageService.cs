@@ -7,5 +7,6 @@
 
         // Lấy link download bảo mật (có hạn giờ)
         Task<string> GetPresignedUrlAsync(string objectName, bool isDownload = true);
+        Task<Stream> GetFileStreamAsync(string objectName);
     }
 }

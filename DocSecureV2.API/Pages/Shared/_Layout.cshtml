@@ -16,7 +16,7 @@
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         }
 
-        /* Styles cho trang Quản trị */
+        /* --- STYLES CHO TRANG QUẢN TRỊ --- */
         .sidebar {
             min-height: 100vh;
             width: 260px;
@@ -55,13 +55,21 @@
                 text-align: center;
             }
 
-        /* Styles cho trang Login/Register/ForgotPass */
+        /* Styles cho trang Login */
         .login-layout-body {
             display: flex;
             justify-content: center;
             align-items: center;
             min-height: 100vh;
             background: linear-gradient(135deg, #0d6efd 0%, #0dcaf0 100%);
+        }
+
+        /* Hiệu ứng kính mờ cho phần user info */
+        .user-info-box {
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            padding: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
         }
 
         /* Responsive */
@@ -82,34 +90,41 @@
 </head>
 @{
         var currentPage = ViewContext.RouteData.Values["page"]?.ToString().ToLower() ?? "";
-        // --- SỬA LỖI TẠI ĐÂY: Thêm điều kiện chứa chữ 'password' ---
         var isAuthPage = currentPage.Contains("login") ||
                                           currentPage.Contains("register") ||
-                                          currentPage.Contains("password"); // Bao gồm ForgotPassword, ResetPassword
+                                          currentPage.Contains("password");
 }
 <body class="@(isAuthPage ? "login-layout-body" : "")">
 
     @if (!isAuthPage)
     {
-        <!-- Giao diện Admin (Sidebar) -->
+        <!-- SIDEBAR -->
         <div class="sidebar d-flex flex-column">
             <div class="p-3 border-bottom border-secondary">
                 <h4 class="mb-0 fw-bold text-primary"><i class="bi bi-shield-lock"></i> DocSecure</h4>
             </div>
 
-            <!-- User Info -->
+            <!-- User Info (Đã cập nhật) -->
             <div class="p-3">
-                <div class="d-flex align-items-center p-2 bg-dark rounded">
-                    <div class="fs-4 me-2"><i class="bi bi-person-circle"></i></div>
-                    <div class="text-truncate">
-                        <div class="fw-bold" id="layoutUserName" style="font-size: 0.9rem;">...</div>
-                        <small class="text-success" id="layoutUserRole" style="font-size: 0.75rem;">● Online</small>
+                <div class="d-flex align-items-center user-info-box">
+                    <div class="fs-4 me-3 text-light"><i class="bi bi-person-circle"></i></div>
+                    <div class="text-truncate" style="flex: 1;">
+                        <div class="fw-bold text-light" id="layoutUserName" style="font-size: 0.9rem;">...</div>
+                        <div class="d-flex flex-column align-items-start">
+                            <small class="text-success" id="layoutUserRole" style="font-size: 0.75rem; margin-bottom: 2px;">● Online</small>
+
+                            <!-- THẺ PHÒNG BAN (MỚI) -->
+                            <span id="layoutUserDept" class="badge bg-secondary bg-opacity-25 border border-secondary text-light fw-normal mt-1"
+                                  style="font-size: 0.65rem; display: none;">
+                                <span class="spinner-border spinner-border-sm" style="width: 0.6rem; height: 0.6rem; border-width: 1px;"></span>
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- Menu -->
-            <div class="flex-grow-1">
+            <div class="flex-grow-1 pt-2">
                 <a href="/" class="sidebar-link @(currentPage == "/index" || currentPage == "/" ? "active" : "")">
                     <i class="bi bi-speedometer2"></i> Tổng quan
                 </a>
@@ -125,23 +140,33 @@
                 <a href="/User/UserManagement" class="sidebar-link d-none admin-only @(currentPage.Contains("user") ? "active" : "")">
                     <i class="bi bi-people-fill"></i> Quản lý nhân viên
                 </a>
+                <a href="/Admin/AuditLogManagement" class="sidebar-link d-none admin-only @(currentPage.Contains("audit") ? "active" : "")">
+                    <i class="bi bi-clock-history"></i> Nhật ký hoạt động
+                </a>
             </div>
 
             <!-- Logout -->
             <div class="p-3 border-top border-secondary">
-                <button onclick="layoutLogout()" class="btn btn-danger w-100 btn-sm">
-                    <i class="bi bi-box-arrow-left"></i> Đăng xuất
+                <button onclick="layoutLogout()" class="btn btn-outline-danger w-100 btn-sm">
+                    <i class="bi bi-box-arrow-left me-2"></i> Đăng xuất
                 </button>
             </div>
         </div>
 
         <div class="main-content">
+            <!-- Mobile Toggle -->
+            <nav class="navbar navbar-light bg-white shadow-sm mb-4 d-md-none rounded p-2">
+                <button class="btn btn-outline-primary btn-sm" id="sidebarToggle">
+                    <i class="bi bi-list"></i> Menu
+                </button>
+            </nav>
+
             <main role="main">@RenderBody()</main>
         </div>
     }
     else
     {
-        <!-- Giao diện Public (Login/Register/Forgot) -->
+        <!-- Giao diện Public -->
         <main role="main" class="container">@RenderBody()</main>
     }
 
@@ -166,26 +191,55 @@
             if (p) {
                 const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
                 const name = p.unique_name || p.name || p.email || 'User';
+                // Lấy ID phòng ban từ Token
+                const deptId = p.DepartmentId;
 
                 const uNameEl = document.getElementById('layoutUserName');
                 const uRoleEl = document.getElementById('layoutUserRole');
+                const uDeptEl = document.getElementById('layoutUserDept');
 
                 if(uNameEl) {
                     uNameEl.innerText = name;
-                    uRoleEl.innerHTML = role === 'Admin' ? '<i class="bi bi-circle-fill text-warning"></i> Admin' : '<i class="bi bi-circle-fill text-success"></i> Staff';
+                    uRoleEl.innerHTML = role === 'Admin' ? '<i class="bi bi-circle-fill text-warning me-1" style="font-size: 6px;"></i> Admin' : '<i class="bi bi-circle-fill text-success me-1" style="font-size: 6px;"></i> Staff';
+
                     if(role === 'Admin') document.querySelectorAll('.admin-only').forEach(e => e.classList.remove('d-none'));
+
+                    // --- LOGIC LẤY TÊN PHÒNG BAN ---
+                    if (deptId) {
+                        uDeptEl.style.display = 'inline-block'; // Hiện badge loading
+                        fetch('/api/Departments', {
+                            headers: { 'Authorization': `Bearer ${layoutToken}` }
+                        })
+                        .then(res => res.ok ? res.json() : [])
+                        .then(depts => {
+                            const myDept = depts.find(d => (d.id || d.Id).toString() === deptId.toString());
+                            if (myDept) {
+                                uDeptEl.innerText = myDept.name || myDept.Name;
+                                uDeptEl.title = "Phòng ban của bạn";
+                            } else {
+                                uDeptEl.style.display = 'none'; // Không tìm thấy thì ẩn
+                            }
+                        })
+                        .catch(() => { uDeptEl.style.display = 'none'; });
+                    }
                 }
             }
         } else if (!isAuthPage) {
-            // Chỉ redirect về Login nếu trang hiện tại KHÔNG PHẢI là trang auth (login/register/forgot)
             window.location.href = '/Login';
         }
 
         function layoutLogout() {
-            if(confirm('Đăng xuất?')) {
+            if(confirm('Bạn có chắc chắn muốn đăng xuất?')) {
                 localStorage.removeItem('token');
                 window.location.href = '/Login';
             }
+        }
+
+        const toggleBtn = document.getElementById('sidebarToggle');
+        if(toggleBtn){
+            toggleBtn.addEventListener('click', () => {
+                document.querySelector('.sidebar').classList.toggle('active');
+            });
         }
     </script>
     @await RenderSectionAsync("Scripts", required: false)

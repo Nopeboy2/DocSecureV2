@@ -82,6 +82,9 @@ namespace DocSecureV2.Infrastructure.Migrations
                     b.Property<int?>("FolderId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsAnalyzed")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("MinioObjectName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -90,6 +93,10 @@ namespace DocSecureV2.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -187,6 +194,35 @@ namespace DocSecureV2.Infrastructure.Migrations
                     b.HasIndex("DepartmentId");
 
                     b.ToTable("DocumentFolders");
+                });
+
+            modelBuilder.Entity("DocSecureV2.Domain.Entities.DocumentShare", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SharedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("DocumentId");
+
+                    b.ToTable("DocumentShares");
                 });
 
             modelBuilder.Entity("DocSecureV2.Domain.Entities.FolderAuditLog", b =>
@@ -316,6 +352,25 @@ namespace DocSecureV2.Infrastructure.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("DocSecureV2.Domain.Entities.DocumentShare", b =>
+                {
+                    b.HasOne("DocSecureV2.Domain.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DocSecureV2.Domain.Entities.Document", "Document")
+                        .WithMany("DocumentShares")
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Document");
+                });
+
             modelBuilder.Entity("DocSecureV2.Domain.Entities.User", b =>
                 {
                     b.HasOne("DocSecureV2.Domain.Entities.Department", "Department")
@@ -325,6 +380,11 @@ namespace DocSecureV2.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("DocSecureV2.Domain.Entities.Document", b =>
+                {
+                    b.Navigation("DocumentShares");
                 });
 #pragma warning restore 612, 618
         }
