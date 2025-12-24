@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using DocumentFormat.OpenXml.Packaging;
 
 namespace DocSecureV2.Infrastructure.AI
 {
@@ -44,6 +45,15 @@ namespace DocSecureV2.Infrastructure.AI
 
             _httpClient = new HttpClient();
         }
+        private static string ExtractDocxText(Stream stream)
+        {
+            if (stream.CanSeek)
+                stream.Position = 0;
+
+            using var wordDoc = WordprocessingDocument.Open(stream, false);
+            var body = wordDoc.MainDocumentPart?.Document.Body;
+            return body?.InnerText ?? "";
+        }
 
         public async Task<string> ListAvailableModelsAsync()
         {
@@ -70,81 +80,139 @@ namespace DocSecureV2.Infrastructure.AI
 
         public async Task<string> AnalyzeContentAsync(Stream? fileStream, string contentType, string prompt)
         {
-            Console.WriteLine("=========== ANALYZE CONTENT ===========");
+            Console.WriteLine(">>> AnalyzeContentAsync CALLED");
             Console.WriteLine($">>> ProcessId   = {Environment.ProcessId}");
-            Console.WriteLine($">>> Using Model = {_modelId}");
+            Console.WriteLine($">>> Model       = {_modelId}");
             Console.WriteLine($">>> ContentType = {contentType}");
+            Console.WriteLine($">>> HasFile     = {fileStream != null}");
             Console.WriteLine($">>> PromptLen   = {prompt?.Length}");
+
+            if (string.IsNullOrEmpty(_apiKey))
+                return "Chưa cấu hình Gemini API Key.";
 
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_modelId}:generateContent?key={_apiKey}";
             Console.WriteLine($">>> GEMINI URL  = {url}");
 
             object payload;
 
-            // ===== 1. IMAGE =====
+            // =========================
+            // 1️⃣ IMAGE (PNG, JPG...)
+            // =========================
             if (contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && fileStream != null)
             {
                 using var ms = new MemoryStream();
                 await fileStream.CopyToAsync(ms);
+                var base64 = Convert.ToBase64String(ms.ToArray());
+
+                Console.WriteLine($">>> ImageSize   = {ms.Length}");
 
                 payload = new
                 {
                     contents = new[]
                     {
+                new
+                {
+                    parts = new object[]
+                    {
+                        new { text = prompt },
                         new
                         {
-                            parts = new object[]
+                            inline_data = new
                             {
-                                new { text = prompt },
-                                new
-                                {
-                                    inline_data = new
-                                    {
-                                        mime_type = contentType,
-                                        data = Convert.ToBase64String(ms.ToArray())
-                                    }
-                                }
+                                mime_type = contentType,
+                                data = base64
                             }
                         }
                     }
+                }
+            }
                 };
             }
-            // ===== 2. TEXT =====
+
+            // =========================
+            // 2️⃣ DOCX → EXTRACT TEXT
+            // =========================
+            else if (
+                contentType ==
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                && fileStream != null
+            )
+            {
+                Console.WriteLine(">>> DOCX detected → extracting text");
+
+                var docText = ExtractDocxText(fileStream);
+
+                Console.WriteLine($">>> ExtractedTextLength = {docText.Length}");
+
+                if (string.IsNullOrWhiteSpace(docText))
+                    return "Không đọc được nội dung DOCX (file rỗng hoặc lỗi).";
+
+                payload = new
+                {
+                    contents = new[]
+                    {
+                new
+                {
+                    parts = new[]
+                    {
+                        new
+                        {
+                            text = $"{prompt}\n\nNội dung tài liệu:\n{docText}"
+                        }
+                    }
+                }
+            }
+                };
+            }
+
+            // =========================
+            // 3️⃣ TEXT FILE (txt, md…)
+            // =========================
             else if (contentType.Contains("text") && fileStream != null)
             {
-                if (fileStream.CanSeek) fileStream.Position = 0;
+                if (fileStream.CanSeek)
+                    fileStream.Position = 0;
+
                 using var reader = new StreamReader(fileStream);
                 var text = await reader.ReadToEndAsync();
 
+                Console.WriteLine($">>> TextFileLength = {text.Length}");
+
                 payload = new
                 {
                     contents = new[]
                     {
+                new
+                {
+                    parts = new[]
+                    {
                         new
                         {
-                            parts = new[]
-                            {
-                                new { text = $"{prompt}\n\nNội dung:\n{text}" }
-                            }
+                            text = $"{prompt}\n\nNội dung văn bản:\n{text}"
                         }
                     }
+                }
+            }
                 };
             }
-            // ===== 3. PROMPT ONLY =====
+
+            // =========================
+            // 4️⃣ KHÔNG CÓ FILE
+            // =========================
             else
             {
                 payload = new
                 {
                     contents = new[]
                     {
-                        new
-                        {
-                            parts = new[]
-                            {
-                                new { text = prompt }
-                            }
-                        }
+                new
+                {
+                    parts = new[]
+                    {
+                        new { text = prompt }
                     }
+                }
+            }
                 };
             }
 
@@ -156,11 +224,11 @@ namespace DocSecureV2.Infrastructure.AI
                 var response = await _httpClient.PostAsync(url, httpContent);
                 var responseText = await response.Content.ReadAsStringAsync();
 
-                Console.WriteLine($">>> GEMINI STATUS = {(int)response.StatusCode} {response.StatusCode}");
-                Console.WriteLine($">>> GEMINI BODY   = {responseText}");
-
                 if (!response.IsSuccessStatusCode)
                 {
+                    Console.WriteLine(">>> GEMINI ERROR RESPONSE");
+                    Console.WriteLine(responseText);
+
                     return $"Lỗi AI (Model: {_modelId}, Code: {response.StatusCode}): {responseText}";
                 }
 
@@ -172,13 +240,17 @@ namespace DocSecureV2.Infrastructure.AI
                            .GetProperty("parts")[0]
                            .GetProperty("text")
                            .GetString()
-                       ?? "Không có kết quả.";
+                       ?? "AI không trả về nội dung.";
             }
             catch (Exception ex)
             {
-                Console.WriteLine($">>> GEMINI EXCEPTION = {ex}");
-                return $"Lỗi HTTP: {ex.Message}";
+                Console.WriteLine(">>> GEMINI EXCEPTION");
+                Console.WriteLine(ex);
+
+                return $"Lỗi HTTP khi gọi AI: {ex.Message}";
             }
         }
+
+
     }
 }
