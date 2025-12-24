@@ -65,7 +65,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     });
-
+builder.Services.AddScoped<DocSecureV2.Infrastructure.AI.IAiService, DocSecureV2.Infrastructure.AI.GeminiService>();
 builder.Services.AddRazorPages();
 builder.Services.AddTransient<IEmailSender, SmtpEmailService>();
 builder.Services.AddTransient<IEmailService, SmtpEmailService>();

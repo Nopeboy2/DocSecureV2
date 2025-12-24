@@ -8,7 +8,10 @@
     <!-- HEADER -->
     <div class="row mb-4">
         <div class="col-12">
-            <h3 class="fw-bold text-primary">👋 Xin chào, <span id="dashUserName">User</span>!</h3>
+            <h3 class="fw-bold text-primary">
+                👋 Xin chào, <span id="dashUserName">User</span>
+                <span id="dashUserDept" class="badge bg-light text-secondary fs-6 fw-normal ms-2 border">...</span>
+            </h3>
             <p class="text-muted">Chào mừng trở lại hệ thống quản lý văn bản DocSecure.</p>
         </div>
     </div>
@@ -21,10 +24,10 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <h6 class="text-white-50">Tổng số văn bản</h6>
+                            <h6 class="text-white-50">Văn bản của bạn</h6>
                             <h2 class="fw-bold mb-0" id="statTotalDocs">...</h2>
                         </div>
-                        <i class="bi bi-file-earmark-text fs-1 opacity-50"></i>
+                        <i class="bi bi-file-earmark-text fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
                     </div>
                 </div>
             </div>
@@ -39,7 +42,7 @@
                             <h6 class="text-white-50">Đã công bố</h6>
                             <h2 class="fw-bold mb-0" id="statPublished">...</h2>
                         </div>
-                        <i class="bi bi-check-circle fs-1 opacity-50"></i>
+                        <i class="bi bi-check-circle fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
                     </div>
                 </div>
             </div>
@@ -54,13 +57,13 @@
                             <h6 class="text-dark-50">Bản nháp</h6>
                             <h2 class="fw-bold mb-0" id="statDraft">...</h2>
                         </div>
-                        <i class="bi bi-pencil-square fs-1 opacity-50"></i>
+                        <i class="bi bi-pencil-square fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Card 4: Phòng ban -->
+        <!-- Card 4: Phòng ban (Thống kê chung) -->
         <div class="col-md-3">
             <div class="card shadow-sm border-0 h-100 bg-info text-white">
                 <div class="card-body">
@@ -69,7 +72,7 @@
                             <h6 class="text-white-50">Phòng ban</h6>
                             <h2 class="fw-bold mb-0" id="statDepts">...</h2>
                         </div>
-                        <i class="bi bi-building fs-1 opacity-50"></i>
+                        <i class="bi bi-building fs-1 opacity-50" title="Tổng số phòng ban trong hệ thống"></i>
                     </div>
                 </div>
             </div>
@@ -88,7 +91,6 @@
                     <h5 class="fw-bold">Bạn cần xử lý văn bản ngay?</h5>
                     <p class="text-muted mb-4">Truy cập vào trang quản lý để xem, sửa, xóa hoặc tải lên tài liệu mới.</p>
 
-                    <!-- Đường dẫn trỏ đúng vào thư mục Document -->
                     <a href="/Document/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
                         <i class="bi bi-arrow-right-circle me-2"></i> Đi tới Quản lý văn bản
                     </a>
@@ -107,7 +109,7 @@
                             <i class="bi bi-info-circle-fill me-2"></i>
                             <strong>Hệ thống cập nhật</strong>
                         </div>
-                        <small>Phiên bản V2.0 đã sẵn sàng với tính năng phân quyền Admin/User.</small>
+                        <small>Phiên bản V2.0 đã sẵn sàng với tính năng phân quyền và chia sẻ tài liệu.</small>
                     </div>
 
                     <div class="alert alert-light border shadow-sm mb-3">
@@ -128,7 +130,10 @@
         const token = localStorage.getItem('token');
         if (!token) window.location.href = '/Login';
 
-        // --- HÀM GIẢI MÃ TOKEN (FIX LỖI FONT TIẾNG VIỆT) ---
+        let userRole = 'User';
+        let userDeptId = '';
+
+        // --- HÀM GIẢI MÃ TOKEN ---
         function parseJwt(token) {
             try {
                 var base64Url = token.split('.')[1];
@@ -137,33 +142,66 @@
                     return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
                 }).join(''));
                 return JSON.parse(jsonPayload);
-            } catch (e) {
-                return null;
-            }
+            } catch (e) { return null; }
         }
 
-        // --- HIỂN THỊ TÊN USER ---
+        // --- XỬ LÝ THÔNG TIN USER ---
         if (token) {
             const payload = parseJwt(token);
             if (payload) {
-                // Ưu tiên unique_name (nơi chứa FullName tiếng Việt), sau đó đến các trường khác
                 const name = payload.unique_name
                           || payload.name
                           || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
                           || payload.email
                           || 'User';
-
                 document.getElementById('dashUserName').innerText = name;
+
+                userRole = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+                userDeptId = payload.DepartmentId || '';
             }
         }
 
         // --- TẢI THỐNG KÊ ---
         async function loadStats() {
             try {
-                // 1. Thống kê Văn bản
-                const resDocs = await fetch('/api/Documents', { headers: { 'Authorization': `Bearer ${token}` } });
+                // 1. Tải danh sách phòng ban trước để lấy tên phòng
+                const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                let deptName = "Không xác định";
+                let allDepts = [];
+
+                if(resDepts.ok) {
+                    allDepts = await resDepts.json();
+                    document.getElementById('statDepts').innerText = allDepts.length;
+
+                    // Tìm tên phòng của user
+                    if (userDeptId) {
+                        const myDept = allDepts.find(d => (d.id || d.Id).toString() === userDeptId.toString());
+                        if (myDept) {
+                            deptName = myDept.name || myDept.Name;
+                            // Cập nhật Badge cạnh tên User
+                            const badge = document.getElementById('dashUserDept');
+                            badge.innerText = deptName;
+                            badge.classList.remove('bg-light', 'text-secondary');
+                            badge.classList.add('bg-primary', 'bg-opacity-10', 'text-primary');
+                        }
+                    }
+                } else {
+                    document.getElementById('statDepts').innerText = "-";
+                    document.getElementById('dashUserDept').style.display = 'none';
+                }
+
+                // 2. Tải thống kê văn bản
+                const resDocs = await fetch('/api/Documents?pageSize=1000', { headers: { 'Authorization': `Bearer ${token}` } });
+
                 if(resDocs.ok) {
-                    const docs = await resDocs.json();
+                    const responseJson = await resDocs.json();
+                    let docs = [];
+                    if (Array.isArray(responseJson)) {
+                        docs = responseJson;
+                    } else if (responseJson.data) {
+                        docs = responseJson.data;
+                    }
+
                     const total = docs.length;
                     const published = docs.filter(d => d.status === 'Published').length;
                     const draft = docs.filter(d => d.status === 'Draft').length;
@@ -171,17 +209,18 @@
                     animateValue("statTotalDocs", 0, total, 1000);
                     animateValue("statPublished", 0, published, 1000);
                     animateValue("statDraft", 0, draft, 1000);
-                }
 
-                // 2. Thống kê Phòng ban
-                const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
-                if(resDepts.ok) {
-                    const depts = await resDepts.json();
-                    document.getElementById('statDepts').innerText = depts.length;
-                } else {
-                    document.getElementById('statDepts').innerText = "-";
+                    // Cập nhật tooltip cho các icon
+                    // Nếu là Admin -> Hiển thị "Toàn hệ thống"
+                    // Nếu là User -> Hiển thị "Thuộc: Phòng ABC"
+                    const tooltipText = userRole === 'Admin' ? "Dữ liệu toàn hệ thống" : `Dữ liệu thuộc: ${deptName}`;
+                    document.querySelectorAll('.dept-icon').forEach(icon => {
+                        icon.setAttribute('title', tooltipText);
+                        // Thêm hiệu ứng cursor pointer để người dùng biết có thể hover
+                        icon.style.cursor = 'help';
+                    });
                 }
-            } catch(err) { console.error(err); }
+            } catch(err) { console.error("Lỗi load thống kê:", err); }
         }
 
         function animateValue(id, start, end, duration) {

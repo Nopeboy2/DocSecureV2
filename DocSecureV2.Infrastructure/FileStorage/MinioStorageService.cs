@@ -2,6 +2,10 @@
 using Microsoft.Extensions.Configuration;
 using Minio;
 using Minio.DataModel.Args;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace DocSecureV2.Infrastructure.FileStorage
 {
@@ -12,35 +16,29 @@ namespace DocSecureV2.Infrastructure.FileStorage
 
         public MinioStorageService(IConfiguration configuration)
         {
-            var section = configuration.GetSection("MinioSettings");
-            _bucketName = section["BucketName"]!;
+            var endpoint = configuration["MinioSettings:Endpoint"];
+            var accessKey = configuration["MinioSettings:AccessKey"];
+            var secretKey = configuration["MinioSettings:SecretKey"];
+            _bucketName = configuration["MinioSettings:BucketName"] ?? "documents";
 
             _minioClient = new MinioClient()
-                .WithEndpoint(section["Endpoint"])
-                .WithCredentials(section["AccessKey"], section["SecretKey"])
-                .WithSSL(false) // Localhost không có SSL
+                .WithEndpoint(endpoint)
+                .WithCredentials(accessKey, secretKey)
                 .Build();
-        }
-
-        private async Task EnsureBucketExistsAsync()
-        {
-            var found = await _minioClient.BucketExistsAsync(new BucketExistsArgs().WithBucket(_bucketName));
-            if (!found)
-            {
-                await _minioClient.MakeBucketAsync(new MakeBucketArgs().WithBucket(_bucketName));
-
-                // Set Policy để bucket này KHÔNG public (Chỉ authenticated user mới lấy được qua presigned url)
-                // Mặc định MinIO là private rồi nên không cần set thêm cũng được.
-            }
         }
 
         public async Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType)
         {
-            await EnsureBucketExistsAsync();
-            var extension = Path.GetExtension(fileName).ToLower();
+            bool found = await _minioClient.BucketExistsAsync(
+                new BucketExistsArgs().WithBucket(_bucketName));
 
-            // 2. Tạo tên mới: GUID + Đuôi thật
-            var objectName = $"{Guid.NewGuid()}{extension}";
+            if (!found)
+            {
+                await _minioClient.MakeBucketAsync(
+                    new MakeBucketArgs().WithBucket(_bucketName));
+            }
+
+            var objectName = $"{Guid.NewGuid()}{Path.GetExtension(fileName)}";
 
             var putObjectArgs = new PutObjectArgs()
                 .WithBucket(_bucketName)
@@ -53,24 +51,51 @@ namespace DocSecureV2.Infrastructure.FileStorage
             return objectName;
         }
 
-        public async Task<string> GetPresignedUrlAsync(string objectName, bool isDownload = true)
+        public async Task<string> GetPresignedUrlAsync(string objectName, bool isDownload)
         {
-            // Nếu isDownload = true -> attachment (Tải về)
-            // Nếu isDownload = false -> inline (Xem trên trình duyệt)
-            string dispositionType = isDownload ? "attachment" : "inline";
-
-            var headers = new Dictionary<string, string>
-            {
-                { "response-content-disposition", $"{dispositionType}; filename=\"{objectName}\"" }
-            };
-
             var args = new PresignedGetObjectArgs()
                 .WithBucket(_bucketName)
                 .WithObject(objectName)
-                .WithExpiry(300) // Link sống 5 phút
-                .WithHeaders(headers);
+                .WithExpiry(60 * 60 * 24);
+
+            if (isDownload)
+            {
+                args = args.WithHeaders(new Dictionary<string, string>
+                {
+                    { "response-content-disposition", $"attachment; filename=\"{objectName}\"" }
+                });
+            }
 
             return await _minioClient.PresignedGetObjectAsync(args);
+        }
+
+        public async Task DeleteFileAsync(string objectName)
+        {
+            await _minioClient.RemoveObjectAsync(
+                new RemoveObjectArgs()
+                    .WithBucket(_bucketName)
+                    .WithObject(objectName));
+        }
+
+        // =================== FIX CHUẨN Ở ĐÂY ===================
+        public async Task<Stream> GetFileStreamAsync(string objectName)
+        {
+            // Không dùng using – để controller dispose
+            var memoryStream = new MemoryStream();
+
+            var args = new GetObjectArgs()
+                .WithBucket(_bucketName)
+                .WithObject(objectName)
+                .WithCallbackStream(stream =>
+                {
+                    // ❗ CALLBACK PHẢI SYNC
+                    stream.CopyTo(memoryStream);
+                });
+
+            await _minioClient.GetObjectAsync(args);
+
+            memoryStream.Position = 0;
+            return memoryStream;
         }
     }
 }
