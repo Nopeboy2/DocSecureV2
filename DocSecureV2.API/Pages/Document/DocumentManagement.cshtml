@@ -7,7 +7,7 @@
 <!-- Thư viện Popup -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<!-- 1. HEADER & NÚT THÊM (Tách biệt hoàn toàn) -->
+<!-- 1. HEADER & NÚT THÊM -->
 <div class="d-flex justify-content-between align-items-center mb-4 pt-2">
     <div>
         <h4 class="text-primary fw-bold mb-0"><i class="bi bi-folder2-open me-2"></i>Quản lý văn bản</h4>
@@ -18,21 +18,21 @@
     </button>
 </div>
 
-<!-- 2. THANH CÔNG CỤ TÌM KIẾM (Riêng biệt) -->
+<!-- 2. THANH CÔNG CỤ TÌM KIẾM -->
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-4 bg-light rounded-3">
         <h6 class="fw-bold text-muted mb-3"><i class="bi bi-funnel-fill me-1"></i> Bộ lọc tìm kiếm</h6>
         <div class="row g-3 align-items-end">
-            <!-- Tìm kiếm theo tên (Bỏ onkeyup để tránh load liên tục) -->
+            <!-- Tìm kiếm theo tên -->
             <div class="col-md-4">
                 <label class="form-label fw-bold small text-secondary">Từ khóa</label>
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="searchTitle" class="form-control border-start-0" placeholder="Nhập tên văn bản...">
+                    <input type="text" id="searchTitle" class="form-control border-start-0" placeholder="Nhập tên văn bản..." onkeyup="handleSearch()">
                 </div>
             </div>
 
-            <!-- Lọc theo Kho (Bỏ onchange) -->
+            <!-- Lọc theo Kho -->
             <div class="col-md-3">
                 <label class="form-label fw-bold small text-secondary">Kho tài liệu</label>
                 <select id="filterFolder" class="form-select">
@@ -52,9 +52,9 @@
                 <input type="date" id="filterToDate" class="form-control">
             </div>
 
-            <!-- Nút Lọc Dữ Liệu (Tổng hợp) -->
+            <!-- Nút Lọc Dữ Liệu -->
             <div class="col-md-1">
-                <button class="btn btn-primary w-100 fw-bold" onclick="applyFilter()" title="Tìm kiếm">
+                <button class="btn btn-primary w-100 fw-bold" onclick="applyDateFilter()" title="Tìm kiếm">
                     <i class="bi bi-search"></i>
                 </button>
             </div>
@@ -71,7 +71,7 @@
                     <th style="width: 30%">Tiêu đề / Ngày tạo</th>
                     <th style="width: 15%">Kho tài liệu</th>
                     <th style="width: 15%">Phòng ban</th>
-                    <th style="width: 10%">Loại</th>
+                    <th style="width: 10%">Loại file</th>
                     <th style="width: 10%">Trạng thái</th>
                     <th style="width: 20%" class="text-end">Hành động</th>
                 </tr>
@@ -88,7 +88,7 @@
     <!-- THANH PHÂN TRANG -->
     <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top d-none" id="paginationArea">
         <div class="text-muted small">
-            Hiển thị <span id="lblStart" class="fw-bold">0</span> - <span id="lblEnd" class="fw-bold">0</span>
+            Hiển thị <span id="lblStart" class="fw-bold text-dark">0</span> - <span id="lblEnd" class="fw-bold text-dark">0</span>
             trên tổng <span id="lblTotal" class="fw-bold text-primary">0</span> bản ghi
         </div>
         <nav>
@@ -113,13 +113,13 @@
 
                     <div class="row g-3">
                         <div class="col-md-12">
-                            <label class="form-label fw-bold">Tiêu đề <span class="text-danger">*</span></label>
-                            <input type="text" id="docTitle" class="form-control" required>
+                            <label class="form-label fw-bold">Tiêu đề văn bản <span class="text-danger">*</span></label>
+                            <input type="text" id="docTitle" class="form-control form-control-lg" required>
                             <div class="invalid-feedback">Vui lòng nhập tiêu đề.</div>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Kho tài liệu</label>
+                            <label class="form-label fw-bold">Kho lưu trữ</label>
                             <select id="docFolder" class="form-select">
                                 <option value="">-- Chưa phân loại --</option>
                             </select>
@@ -127,8 +127,8 @@
 
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Phòng ban</label>
-                            <select id="docDept" class="form-select" disabled></select>
-                            <small class="text-muted fst-italic" id="deptAutoMsg">(Đang tải...)</small>
+                            <select id="docDept" class="form-select bg-light" disabled></select>
+                            <div class="form-text fst-italic" id="deptAutoMsg">Tự động lấy theo tài khoản.</div>
                             <div class="invalid-feedback" id="err_dept">Vui lòng chọn phòng ban.</div>
                         </div>
 
@@ -145,18 +145,14 @@
                             <input type="file" id="docFile" class="form-control" required>
                             <div class="invalid-feedback">Vui lòng chọn file.</div>
                         </div>
-
-                        <div class="col-12 d-none" id="editFileMessage">
-                            <div class="alert alert-info py-2 mb-0 small">
-                                <i class="bi bi-info-circle me-1"></i> File gốc được giữ nguyên nếu bạn không chọn file mới.
-                            </div>
-                        </div>
                     </div>
                 </form>
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" id="btnSubmit" class="btn btn-primary px-4 fw-bold" onclick="submitForm()">Lưu lại</button>
+                <button type="button" id="btnSubmit" class="btn btn-primary px-4 fw-bold" onclick="submitForm()">
+                    <i class="bi bi-save me-1"></i> Lưu lại
+                </button>
             </div>
         </div>
     </div>
@@ -173,7 +169,6 @@
         let searchTimeout = null;
         let uploadModal = null;
 
-        // Cấu hình phân trang
         let currentPage = 1;
         const pageSize = 10;
 
@@ -192,7 +187,6 @@
 
         async function initData() {
             await Promise.all([loadDepartments(), loadFolders()]);
-            // Load lần đầu, không cần check validate ngày vì input đang trống
             loadDocs(1, false);
         }
 
@@ -202,21 +196,22 @@
             const d = new Date(dateString);
             if (isNaN(d.getTime())) return dateString;
 
-            // Lấy ngày, tháng, năm
             const day = String(d.getDate()).padStart(2, '0');
-            const month = String(d.getMonth() + 1).padStart(2, '0'); // Tháng bắt đầu từ 0
+            const month = String(d.getMonth() + 1).padStart(2, '0');
             const year = d.getFullYear();
 
-            // Ghép chuỗi thủ công
             return `${day}/${month}/${year}`;
         }
 
-        // --- HÀM NÚT "LỌC DỮ LIỆU" ---
-        function applyFilter() {
+        // --- NÚT TÌM KIẾM ---
+        function handleSearch() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => loadDocs(1), 500);
+        }
+
+        function applyDateFilter() {
             const from = document.getElementById('filterFromDate').value;
             const to = document.getElementById('filterToDate').value;
-
-            // Validate ngày
             if (from && to && new Date(from) > new Date(to)) {
                 Swal.fire({
                     icon: 'warning',
@@ -226,12 +221,38 @@
                 });
                 return;
             }
-            // Gọi loadDocs trang 1
             loadDocs(1, true);
         }
 
+        // --- HÀM TẢI XUỐNG AN TOÀN ---
+        async function downloadFile(docId) {
+            try {
+                const res = await fetch(`/api/Documents/${docId}/download-link`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    if(data.downloadUrl) {
+                        const link = document.createElement('a');
+                        link.href = data.downloadUrl;
+                        link.setAttribute('download', '');
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                    } else {
+                        Swal.fire('Lỗi', 'Không tìm thấy file.', 'error');
+                    }
+                } else {
+                    const txt = await res.text();
+                    Swal.fire('Từ chối', txt, 'error');
+                }
+            } catch (e) {
+                Swal.fire('Lỗi', 'Lỗi kết nối server', 'error');
+            }
+        }
+
         // --- LOAD DATA ---
-        // tham số checkDate: boolean (True = có kiểm tra validate ngày, False = bỏ qua)
         async function loadDocs(page, checkDate = true) {
             if (page) currentPage = page;
 
@@ -240,7 +261,6 @@
             const fromDate = document.getElementById('filterFromDate').value;
             const toDate = document.getElementById('filterToDate').value;
 
-            // Xây dựng URL với đầy đủ tham số
             let url = `/api/Documents?pageIndex=${currentPage}&pageSize=${pageSize}&search=${encodeURIComponent(search)}`;
             if (folderId) url += `&folderId=${folderId}`;
             if (fromDate) url += `&fromDate=${fromDate}`;
@@ -276,7 +296,6 @@
                 noData.classList.remove('d-none');
             } else {
                 noData.classList.add('d-none');
-                const exts = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
 
                 docs.forEach(doc => {
                     const folderName = doc.folderName && doc.folderName !== "Chưa phân loại"
@@ -290,13 +309,27 @@
                     const safeDept = (doc.department||"").replace(/'/g, "\\'");
                     const fid = (doc.folderId === null || doc.folderId === undefined) ? "" : doc.folderId;
 
-                    // Format ngày thủ công
-                    const rawDate = doc.createdAt || doc.CreatedAt;
-                    const dateStr = formatDateFixed(rawDate);
+                    // --- SỬA LỖI JS: KIỂM TRA DỮ LIỆU AN TOÀN ---
+                    // Lấy chuỗi ngày từ server (ưu tiên createdDateStr, fallback sang createdAt)
+                    let rawDate = doc.createdDateStr || doc.CreatedDateStr || doc.createdAt || doc.CreatedAt;
+                    let dateStr = "";
+
+                    if (rawDate) {
+                        // Nếu chuỗi chứa '/', giả định đã format (dd/MM/yyyy)
+                        if (rawDate.toString().indexOf('/') > -1) {
+                            dateStr = rawDate;
+                        } else {
+                            // Nếu không, format lại
+                            dateStr = formatDateFixed(rawDate);
+                        }
+                    }
+                    // ----------------------------------------------
 
                     const viewBtn = isView
                         ? `<a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info" title="Xem"><i class="bi bi-eye"></i></a>`
                         : `<button class="btn btn-sm btn-light border text-muted" disabled><i class="bi bi-eye-slash"></i></button>`;
+
+                    const downBtn = `<button class="btn btn-sm btn-outline-primary" onclick="downloadFile('${doc.id}')" title="Tải xuống"><i class="bi bi-download"></i></button>`;
 
                     const editBtn = `<button class="btn btn-sm btn-outline-warning" onclick="editDoc('${doc.id}', '${safeTitle}', '${safeDept}', '${doc.status}', '${fid}')" title="Sửa"><i class="bi bi-pencil"></i></button>`;
                     const delBtn = userRole === 'Admin' ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteDoc('${doc.id}', '${safeTitle}')" title="Xóa"><i class="bi bi-trash"></i></button>` : ``;
@@ -313,10 +346,7 @@
                             <td><span class="badge ${doc.status==='Published'?'bg-success':'bg-secondary'}">${doc.status}</span></td>
                             <td class="text-end">
                                 <div class="btn-group">
-                                    ${viewBtn}
-                                    <a href="${doc.downloadUrl}" class="btn btn-sm btn-outline-primary" title="Tải"><i class="bi bi-download"></i></a>
-                                    ${editBtn}
-                                    ${delBtn}
+                                    ${viewBtn} ${downBtn} ${editBtn} ${delBtn}
                                 </div>
                             </td>
                         </tr>`;
@@ -386,6 +416,7 @@
 
         async function submitForm() {
             if (!validateForm()) return;
+
             const btn = document.getElementById('btnSubmit');
             const originalText = btn.innerHTML;
             btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...';
@@ -424,13 +455,7 @@
 
                 const res = await fetch(url, { method, headers, body });
                 if(res.ok) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: 'Thành công!',
-                        text: isUpdate ? "Cập nhật văn bản thành công." : "Upload văn bản thành công.",
-                        timer: 1500,
-                        showConfirmButton: false
-                    });
+                    Swal.fire({ icon: 'success', title: 'Thành công', timer: 1500, showConfirmButton: false });
                     uploadModal.hide();
                     loadDocs(1);
                 } else {
@@ -443,59 +468,12 @@
             finally { btn.disabled = false; btn.innerHTML = originalText; }
         }
 
-        async function loadFolders() {
-            try {
-                const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } });
-                if (res.ok) {
-                    const folders = await res.json();
-                    const filterSel = document.getElementById('filterFolder');
-                    const uploadSel = document.getElementById('docFolder');
-                    filterSel.innerHTML = '<option value="">-- Tất cả kho --</option>';
-                    uploadSel.innerHTML = '<option value="">-- Chưa phân loại --</option>';
-                    folders.forEach(f => {
-                        const opt1 = new Option(f.name, f.id);
-                        const opt2 = new Option(f.name, f.id);
-                        filterSel.add(opt1);
-                        uploadSel.add(opt2);
-                    });
-                }
-            } catch(e) {}
-        }
-
-        async function loadDepartments() {
-            try {
-                const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
-                if (res.ok) {
-                    const depts = await res.json();
-                    const sel = document.getElementById('docDept');
-                    sel.innerHTML = '<option value="">-- Chọn phòng --</option>';
-                    depts.forEach(d => {
-                        const opt = new Option(d.name || d.Name, d.name || d.Name);
-                        if (userDeptId && (d.id||d.Id).toString() === userDeptId.toString()) {
-                            userDeptName = d.name || d.Name;
-                        }
-                        sel.add(opt);
-                    });
-                }
-            } catch(e) {}
-        }
-
         async function deleteDoc(id, title) {
-            Swal.fire({
-                title: 'Xóa văn bản?',
-                text: `Bạn có chắc muốn xóa "${title}"?`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#3085d6',
-                confirmButtonText: 'Xóa ngay'
-            }).then(async (result) => {
-                if (result.isConfirmed) {
+            Swal.fire({ title: 'Xóa?', text: title, icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'Xóa' }).then(async r => {
+                if(r.isConfirmed) {
                     const res = await fetch(`/api/Documents/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
-                    if(res.ok) {
-                        Swal.fire('Đã xóa!', '', 'success');
-                        loadDocs(currentPage);
-                    } else Swal.fire('Lỗi', await res.text(), 'error');
+                    if(res.ok) { Swal.fire('Đã xóa', '', 'success'); loadDocs(currentPage); }
+                    else Swal.fire('Lỗi', await res.text(), 'error');
                 }
             });
         }
@@ -524,9 +502,9 @@
             document.getElementById('modalTitle').innerText = '✏️ Cập nhật thông tin';
             document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
             document.getElementById('btnSubmit').classList.replace('btn-primary', 'btn-warning');
+
             document.getElementById('fileUploadArea').classList.add('d-none');
             document.getElementById('docFile').removeAttribute('required');
-            document.getElementById('editFileMessage').classList.remove('d-none');
 
             uploadModal.show();
         }
@@ -554,7 +532,41 @@
             document.getElementById('btnSubmit').classList.replace('btn-warning', 'btn-primary');
             document.getElementById('fileUploadArea').classList.remove('d-none');
             document.getElementById('docFile').setAttribute('required', '');
-            document.getElementById('editFileMessage').classList.add('d-none');
+        }
+
+        async function loadFolders() {
+            try {
+                const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } });
+                if (res.ok) {
+                    const folders = await res.json();
+                    const filterSel = document.getElementById('filterFolder');
+                    const uploadSel = document.getElementById('docFolder');
+                    filterSel.innerHTML = '<option value="">-- Tất cả kho --</option>';
+                    uploadSel.innerHTML = '<option value="">-- Chưa phân loại --</option>';
+                    folders.forEach(f => {
+                        filterSel.add(new Option(f.name, f.id));
+                        uploadSel.add(new Option(f.name, f.id));
+                    });
+                }
+            } catch(e) {}
+        }
+
+        async function loadDepartments() {
+            try {
+                const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                if (res.ok) {
+                    const depts = await res.json();
+                    const sel = document.getElementById('docDept');
+                    sel.innerHTML = '<option value="">-- Chọn phòng --</option>';
+                    depts.forEach(d => {
+                        const opt = new Option(d.name || d.Name, d.name || d.Name);
+                        if (userDeptId && (d.id||d.Id).toString() === userDeptId.toString()) {
+                            userDeptName = d.name || d.Name;
+                        }
+                        sel.add(opt);
+                    });
+                }
+            } catch(e) {}
         }
     </script>
 }
