@@ -18,7 +18,7 @@ namespace DocSecureV2.Infrastructure
         public DbSet<DocumentFolder> DocumentFolders { get; set; }
         public DbSet<FolderAuditLog> FolderAuditLogs { get; set; }
         // --------------------------------------------
-
+        public DbSet<DocumentAuditLog> DocumentAuditLogs { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

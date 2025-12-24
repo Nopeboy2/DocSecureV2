@@ -4,49 +4,83 @@
     ViewData["Title"] = "Quản lý kho tài liệu";
 }
 
-<div class="row pt-2">
-    <!-- CỘT TRÁI: DANH SÁCH -->
-    <div class="col-md-8">
-        <div class="card p-3 shadow-sm border-0">
-            <h5 class="text-primary mb-3"><i class="bi bi-folder-fill"></i> Danh sách kho tài liệu</h5>
-            <div class="table-responsive">
-                <table class="table table-hover mt-3 align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Tên kho / Mã</th>
-                            <th>Phòng ban</th>
-                            <th>Người tạo</th>
-                            <th style="width: 120px;">Hành động</th>
-                        </tr>
-                    </thead>
-                    <tbody id="folderTable"></tbody>
-                </table>
+<!-- Thư viện SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<!-- 1. THANH CÔNG CỤ & TÌM KIẾM -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="searchKeyword" class="form-control border-start-0" placeholder="Tìm kiếm tên kho hoặc mã kho..." onkeyup="handleSearch()">
+                </div>
+            </div>
+            <div class="col-md-6 text-end">
+                <button class="btn btn-primary fw-bold px-4" onclick="openCreateModal()">
+                    <i class="bi bi-folder-plus me-2"></i> Tạo kho mới
+                </button>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- CỘT PHẢI: FORM -->
-    <div class="col-md-4">
-        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
-            <h5 class="mb-3 text-primary" id="formTitle">➕ Tạo kho mới</h5>
-            <form id="folderForm">
-                <input type="hidden" id="folderId" value="0">
+<!-- 2. DANH SÁCH KHO -->
+<div class="card p-3 shadow-sm border-0">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="text-primary mb-0"><i class="bi bi-folder-fill"></i> Danh sách kho tài liệu</h5>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadFolders()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
+    </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Tên kho tài liệu</label>
-                    <input type="text" id="folderName" class="form-control" placeholder="VD: Hồ sơ dự án X" required>
-                </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 25%">Tên kho / Mã</th>
+                    <th style="width: 20%">Phòng ban</th>
+                    <th style="width: 20%">Người tạo</th>
+                    <th style="width: 20%">Mô tả</th>
+                    <th style="width: 15%" class="text-end">Hành động</th>
+                </tr>
+            </thead>
+            <tbody id="folderTable"></tbody>
+        </table>
+        <div id="noData" class="text-center py-5 d-none">
+            <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+            <p class="text-muted mt-2">Không tìm thấy kho tài liệu nào.</p>
+        </div>
+    </div>
+</div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
-                    <textarea id="folderDesc" class="form-control" rows="4" placeholder="Ghi chú về loại tài liệu..."></textarea>
-                </div>
+<!-- 3. MODAL THÊM / SỬA -->
+<div class="modal fade" id="folderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="modalTitle">➕ Tạo kho mới</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="folderForm" novalidate>
+                    <input type="hidden" id="folderId" value="0">
 
-                <div class="d-grid gap-2">
-                    <button type="submit" id="btnSubmit" class="btn btn-primary fw-bold">Lưu thông tin</button>
-                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">Hủy</button>
-                </div>
-            </form>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Tên kho tài liệu <span class="text-danger">*</span></label>
+                        <input type="text" id="folderName" class="form-control" placeholder="VD: Hồ sơ dự án X" required>
+                        <div class="invalid-feedback">Vui lòng nhập tên kho.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Mô tả (Tùy chọn)</label>
+                        <textarea id="folderDesc" class="form-control" rows="4" placeholder="Ghi chú về loại tài liệu..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSubmit" class="btn btn-primary fw-bold" onclick="submitForm()">Lưu thông tin</button>
+            </div>
         </div>
     </div>
 </div>
@@ -58,87 +92,122 @@
 
         let userRole = 'User';
         let currentUserId = '';
+        let folderModal;
+        let allFolders = []; // Cache dữ liệu để tìm kiếm Client-side
 
-        // Giải mã Token để lấy ID và Role (Dùng để check quyền hiển thị nút Sửa/Xóa)
+        // Giải mã Token
         try {
             const p = JSON.parse(atob(token.split('.')[1]));
             userRole = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-            // Lấy ID: Token chuẩn Microsoft thường dùng 'nameidentifier', chuẩn khác dùng 'sub'
-            // Cần check kỹ xem token của bạn đang dùng key nào
             currentUserId = p['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] || p.sub || '';
+        } catch(e) { console.error(e); }
 
-            console.log("Current User:", currentUserId, userRole);
-        } catch(e) { console.error("Lỗi parse token:", e); }
+        // Init
+        document.addEventListener('DOMContentLoaded', function() {
+            var modalEl = document.getElementById('folderModal');
+            if(modalEl) folderModal = new bootstrap.Modal(modalEl);
+            loadFolders();
+        });
 
-        loadFolders();
+        // --- VALIDATION ---
+        function validateForm() {
+            let isValid = true;
+            const form = document.getElementById('folderForm');
+            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
 
+            const name = document.getElementById('folderName');
+            if (!name.value.trim()) {
+                name.classList.add('is-invalid');
+                isValid = false;
+            }
+            return isValid;
+        }
+
+        // --- LOAD DATA ---
         async function loadFolders() {
             try {
                 const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } });
-
-                if (res.status === 401) {
-                    window.location.href = '/Login';
-                    return;
-                }
-
                 if(res.ok) {
-                    const data = await res.json();
-                    const tbody = document.getElementById('folderTable');
-                    tbody.innerHTML = '';
-
-                    data.forEach(f => {
-                        const safeName = (f.name || "").replace(/'/g, "\\'");
-                        const safeDesc = (f.description || "").replace(/'/g, "\\'").replace(/\n/g, " ");
-
-                        // LOGIC PHÂN QUYỀN HIỂN THỊ NÚT BẤM:
-                        // 1. Admin: Full quyền (Sửa/Xóa mọi thứ)
-                        // 2. Chủ sở hữu (createdBy == currentUserId): Được Sửa kho mình tạo
-                        // 3. Người khác: Chỉ xem
-
-                        let canEdit = (userRole === 'Admin');
-                        // So sánh ID (chuyển về chữ thường để tránh lỗi case sensitive)
-                        if (f.createdBy && currentUserId && f.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase()) {
-                            canEdit = true;
-                        }
-
-                        let canDelete = (userRole === 'Admin'); // Chỉ Admin được xóa để an toàn
-
-                        // Render nút bấm
-                        let btnEdit = canEdit
-                            ? `<button class="btn btn-sm btn-warning me-1" onclick="editFolder(${f.id}, '${safeName}', '${safeDesc}')" title="Sửa"><i class="bi bi-pencil"></i></button>`
-                            : `<button class="btn btn-sm btn-light border me-1" disabled title="Không có quyền sửa"><i class="bi bi-pencil text-muted"></i></button>`;
-
-                        let btnDelete = canDelete
-                            ? `<button class="btn btn-sm btn-danger" onclick="deleteFolder(${f.id}, '${safeName}')" title="Xóa"><i class="bi bi-trash"></i></button>`
-                            : ``;
-
-                        tbody.innerHTML += `
-                            <tr>
-                                <td>
-                                    <div class="fw-bold text-primary">${f.name}</div>
-                                    <div class="small text-muted font-monospace">${f.code}</div>
-                                </td>
-                                <td><span class="badge bg-info text-dark">${f.departmentName}</span></td>
-                                <td><small class="text-muted">${f.creatorName}</small></td>
-                                <td>${btnEdit} ${btnDelete}</td>
-                            </tr>
-                        `;
-                    });
+                    allFolders = await res.json();
+                    renderTable(allFolders);
+                } else if (res.status === 401) {
+                    window.location.href = '/Login';
                 }
             } catch(e) { console.error(e); }
         }
 
-        // Xử lý Submit (Thêm / Sửa)
-        document.getElementById('folderForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('folderTable');
+            const noData = document.getElementById('noData');
+            tbody.innerHTML = '';
+
+            if (data.length === 0) {
+                noData.classList.remove('d-none');
+            } else {
+                noData.classList.add('d-none');
+
+                data.forEach(f => {
+                    const safeName = escapeHtml(f.name);
+                    const safeDesc = escapeHtml(f.description);
+
+                    // PHÂN QUYỀN NÚT BẤM
+                    // Admin: Full quyền
+                    // Chính chủ: Được Sửa
+                    let canEdit = (userRole === 'Admin');
+                    if (f.createdBy && currentUserId && f.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase()) {
+                        canEdit = true;
+                    }
+                    let canDelete = (userRole === 'Admin');
+
+                    let btnEdit = canEdit
+                        ? `<button class="btn btn-sm btn-outline-primary me-1" onclick="editFolder(${f.id}, '${safeName}', '${safeDesc}')" title="Sửa"><i class="bi bi-pencil"></i></button>`
+                        : `<button class="btn btn-sm btn-light border me-1" disabled><i class="bi bi-pencil text-muted"></i></button>`;
+
+                    let btnDelete = canDelete
+                        ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteFolder(${f.id}, '${safeName}')" title="Xóa"><i class="bi bi-trash"></i></button>`
+                        : ``;
+
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-primary">${f.name}</div>
+                                <div class="small text-muted font-monospace">${f.code || '-'}</div>
+                            </td>
+                            <td><span class="badge bg-info text-dark">${f.departmentName}</span></td>
+                            <td><small class="text-muted">${f.creatorName}</small></td>
+                            <td class="text-muted small">${f.description || '-'}</td>
+                            <td class="text-end">${btnEdit} ${btnDelete}</td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        // Tìm kiếm Client-side
+        function handleSearch() {
+            const keyword = document.getElementById('searchKeyword').value.toLowerCase();
+            const filtered = allFolders.filter(f =>
+                (f.name && f.name.toLowerCase().includes(keyword)) ||
+                (f.code && f.code.toLowerCase().includes(keyword))
+            );
+            renderTable(filtered);
+        }
+
+        // --- SUBMIT ---
+        async function submitForm() {
+            if (!validateForm()) return;
+
+            const btn = document.getElementById('btnSubmit');
+            const originalText = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang lưu...';
+
             const id = document.getElementById('folderId').value;
             const isUpdate = id !== "0";
-
-            // Chặn User thường cố tình sửa (Client side check để UX tốt hơn)
-            // Backend vẫn check lại lần nữa nên yên tâm bảo mật
-            if (isUpdate && userRole !== 'Admin') {
-                // Ở đây có thể check thêm createdBy nếu muốn kỹ hơn, nhưng backend đã lo rồi
-            }
 
             const payload = {
                 id: isUpdate ? parseInt(id) : 0,
@@ -149,10 +218,6 @@
             const url = isUpdate ? `/api/DocumentFolders/${id}` : '/api/DocumentFolders';
             const method = isUpdate ? 'PUT' : 'POST';
 
-            const btn = document.getElementById('btnSubmit');
-            const originalText = btn.innerText;
-            btn.disabled = true; btn.innerText = 'Đang xử lý...';
-
             try {
                 const res = await fetch(url, {
                     method: method,
@@ -161,48 +226,74 @@
                 });
 
                 if(res.ok) {
-                    alert('Thành công!');
-                    resetForm();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Thành công!',
+                        text: isUpdate ? 'Đã cập nhật kho tài liệu.' : 'Đã tạo kho mới.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                    folderModal.hide();
                     loadFolders();
                 } else {
-                    if (res.status === 403) alert("⛔ Bạn không có quyền sửa kho này (Không phải chính chủ)!");
-                    else alert('Lỗi: ' + await res.text());
+                    if (res.status === 403) Swal.fire('Từ chối', 'Bạn không có quyền sửa kho này (Không phải chính chủ)!', 'warning');
+                    else Swal.fire('Lỗi', await res.text(), 'error');
                 }
-            } catch(e) { alert('Lỗi kết nối'); }
-            finally {
-                btn.disabled = false; btn.innerText = originalText;
-            }
-        });
+            } catch(e) { Swal.fire('Lỗi', 'Không thể kết nối server', 'error'); }
+            finally { btn.disabled = false; btn.innerHTML = originalText; }
+        }
 
-        async function deleteFolder(id, name) {
-            if(!confirm(`Xóa kho "${name}"?`)) return;
-            const res = await fetch(`/api/DocumentFolders/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
-            if(res.ok) { alert('Đã xóa!'); loadFolders(); }
-            else if(res.status === 403) alert("⛔ Bạn không có quyền xóa!");
-            else alert('Lỗi: ' + await res.text());
+        // --- DELETE ---
+        function deleteFolder(id, name) {
+            Swal.fire({
+                title: 'Xóa kho tài liệu?',
+                text: `Bạn có chắc muốn xóa kho "${name}"?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Xóa ngay',
+                cancelButtonText: 'Hủy'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const res = await fetch(`/api/DocumentFolders/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                        if(res.ok) {
+                            Swal.fire('Đã xóa!', 'Kho tài liệu đã được xóa.', 'success');
+                            loadFolders();
+                        }
+                        else if(res.status === 403) Swal.fire('Từ chối', 'Bạn không có quyền xóa!', 'error');
+                        else Swal.fire('Lỗi', await res.text(), 'error');
+                    } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối server', 'error'); }
+                }
+            });
+        }
+
+        // --- HELPERS ---
+        function openCreateModal() {
+            resetForm();
+            folderModal.show();
         }
 
         function editFolder(id, name, desc) {
+            resetForm();
             document.getElementById('folderId').value = id;
             document.getElementById('folderName').value = name;
             document.getElementById('folderDesc').value = desc;
 
-            document.getElementById('formTitle').innerText = '✏️ Cập nhật kho';
+            document.getElementById('modalTitle').innerText = '✏️ Cập nhật kho';
             document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
-            document.getElementById('btnSubmit').classList.replace('btn-primary', 'btn-warning');
-            document.getElementById('btnCancel').classList.remove('d-none');
 
-            // Cuộn lên form cho mobile
-            document.querySelector('.col-md-4').scrollIntoView({ behavior: 'smooth' });
+            folderModal.show();
         }
 
         function resetForm() {
             document.getElementById('folderForm').reset();
+            document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
             document.getElementById('folderId').value = "0";
-            document.getElementById('formTitle').innerText = '➕ Tạo kho mới';
+            document.getElementById('modalTitle').innerText = '➕ Tạo kho mới';
             document.getElementById('btnSubmit').innerText = 'Lưu thông tin';
-            document.getElementById('btnSubmit').classList.replace('btn-warning', 'btn-primary');
-            document.getElementById('btnCancel').classList.add('d-none');
         }
     </script>
 }
