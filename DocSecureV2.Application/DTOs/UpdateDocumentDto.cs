@@ -10,5 +10,6 @@ namespace DocSecureV2.Application.DTOs
 
         // Nhận tên phòng ban mới nếu Admin muốn thay đổi
         public string Department { get; set; } = string.Empty;
+        public int? FolderId { get; set; }
     }
 }

@@ -1,85 +1,129 @@
 ﻿@page
 @{
-    Layout = "Shared/_Layout";
+    Layout = "_Layout";
     ViewData["Title"] = "Quản lý nhân viên";
 }
 
-<div class="row pt-2">
-    <!-- DANH SÁCH -->
-    <div class="col-md-8">
-        <div class="card p-3 shadow-sm border-0">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="text-primary mb-0"><i class="bi bi-people-fill"></i> Danh sách nhân sự</h5>
-                <button class="btn btn-sm btn-outline-secondary" onclick="loadUsers()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
-            </div>
+<!-- Thư viện SweetAlert2 cho Popup đẹp -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Họ tên / Email</th>
-                            <th>Phòng ban</th>
-                            <th>Vai trò</th>
-                            <th>Trạng thái</th>
-                            <th>Hành động</th>
-                        </tr>
-                    </thead>
-                    <tbody id="userTable"></tbody>
-                </table>
+<!-- 1. THANH CÔNG CỤ & TÌM KIẾM -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-4">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="searchKeyword" class="form-control border-start-0" placeholder="Tìm theo tên hoặc email..." onkeyup="handleSearch()">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select id="filterDept" class="form-select" onchange="loadUsers()">
+                    <option value="">-- Tất cả phòng ban --</option>
+                </select>
+            </div>
+            <div class="col-md-5 text-end">
+                <button class="btn btn-primary fw-bold px-4" onclick="openCreateModal()">
+                    <i class="bi bi-person-plus-fill me-2"></i> Thêm nhân viên
+                </button>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- FORM -->
-    <div class="col-md-4">
-        <div class="card p-3 bg-light shadow-sm sticky-top border-0" style="top: 20px;">
-            <h5 class="mb-3 text-primary" id="formTitle">➕ Thêm nhân viên mới</h5>
+<!-- 2. DANH SÁCH NHÂN VIÊN -->
+<div class="card p-3 shadow-sm border-0">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="text-primary mb-0"><i class="bi bi-people-fill"></i> Danh sách nhân sự</h5>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadUsers()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
+    </div>
 
-            <form id="userForm">
-                <input type="hidden" id="userId" value="0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 30%">Họ tên / Email</th>
+                    <th style="width: 20%">Phòng ban</th>
+                    <th style="width: 15%">Vai trò</th>
+                    <th style="width: 15%">Trạng thái</th>
+                    <th style="width: 20%" class="text-end">Hành động</th>
+                </tr>
+            </thead>
+            <tbody id="userTable"></tbody>
+        </table>
+        <div id="noData" class="text-center py-5 d-none">
+            <i class="bi bi-person-x text-muted" style="font-size: 3rem;"></i>
+            <p class="text-muted mt-2">Không tìm thấy nhân viên nào.</p>
+        </div>
+    </div>
+</div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Họ và tên</label>
-                    <input type="text" id="fullName" class="form-control" required>
-                </div>
+<!-- 3. MODAL THÊM / SỬA USER -->
+<div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="modalTitle">➕ Thêm nhân viên mới</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="userForm" novalidate>
+                    <input type="hidden" id="userId" value="0">
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Email</label>
-                    <input type="email" id="email" class="form-control" required>
-                </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Họ và tên <span class="text-danger">*</span></label>
+                            <input type="text" id="fullName" class="form-control" required>
+                            <!-- Div hiển thị lỗi validation -->
+                            <div class="invalid-feedback">Vui lòng nhập họ và tên.</div>
+                        </div>
 
-                <div class="mb-3" id="passwordGroup">
-                    <label class="form-label fw-bold">Mật khẩu khởi tạo</label>
-                    <input type="text" id="password" class="form-control" placeholder="Mật khẩu...">
-                </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Email <span class="text-danger">*</span></label>
+                            <input type="email" id="email" class="form-control" required>
+                            <div class="invalid-feedback" id="err_email">Email không hợp lệ.</div>
+                        </div>
 
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Phòng ban</label>
-                        <select id="departmentId" class="form-select" required></select>
+                        <div class="col-md-12 mb-3" id="passwordGroup">
+                            <label class="form-label fw-bold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
+                            <div class="input-group has-validation">
+                                <span class="input-group-text"><i class="bi bi-key"></i></span>
+                                <input type="text" id="password" class="form-control" placeholder="Mật khẩu...">
+                                <div class="invalid-feedback">Mật khẩu phải có ít nhất 6 ký tự.</div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Phòng ban <span class="text-danger">*</span></label>
+                            <select id="departmentId" class="form-select" required>
+                                <option value="">-- Chọn --</option>
+                            </select>
+                            <div class="invalid-feedback">Vui lòng chọn phòng ban.</div>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Vai trò <span class="text-danger">*</span></label>
+                            <select id="role" class="form-select">
+                                <option value="Staff">Nhân viên</option>
+                                <option value="Admin">Quản trị viên (Admin)</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">Vai trò</label>
-                        <select id="role" class="form-select">
-                            <option value="Staff">Nhân viên</option>
-                            <option value="Admin">Quản trị</option>
-                        </select>
+                </form>
+
+                <div id="resetPassPanel" class="mt-3 pt-3 border-top d-none">
+                    <label class="form-label fw-bold text-danger">Cấp lại mật khẩu mới</label>
+                    <div class="input-group">
+                        <input type="text" id="newPassReset" class="form-control" placeholder="Nhập mật khẩu mới...">
+                        <button class="btn btn-danger" type="button" onclick="confirmResetPassword()">
+                            <i class="bi bi-arrow-repeat me-1"></i> Đổi mật khẩu
+                        </button>
                     </div>
                 </div>
-
-                <div class="d-grid gap-2">
-                    <button type="submit" id="btnSubmit" class="btn btn-primary fw-bold">Tạo tài khoản</button>
-                    <button type="button" class="btn btn-secondary d-none" id="btnCancel" onclick="resetForm()">Hủy</button>
-                </div>
-            </form>
-
-            <!-- Panel Reset Pass -->
-            <div id="resetPassPanel" class="mt-4 pt-3 border-top d-none">
-                <h6 class="text-danger fw-bold">Cấp lại mật khẩu</h6>
-                <div class="input-group">
-                    <input type="text" id="newPassReset" class="form-control" placeholder="Mật khẩu mới...">
-                    <button class="btn btn-danger" onclick="resetUserPassword()">Lưu</button>
-                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSubmit" class="btn btn-primary fw-bold" onclick="submitForm()">Lưu thông tin</button>
             </div>
         </div>
     </div>
@@ -90,84 +134,87 @@
         const token = localStorage.getItem('token');
         if (!token) window.location.href = '/Login';
 
-        // Check Admin
-        try {
-            const p = JSON.parse(atob(token.split('.')[1]));
-            const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-            if (role !== 'Admin') {
-                alert('⛔ Chỉ Admin mới được truy cập trang này!');
-                window.location.href = '/';
-            }
-        } catch(e) { window.location.href = '/Login'; }
+        let userModal, searchTimeout = null;
 
-        loadDepartments();
-        loadUsers();
+        document.addEventListener('DOMContentLoaded', function() {
+            initPage();
+        });
 
-        async function loadUsers() {
+        function initPage() {
+            var modalEl = document.getElementById('userModal');
+            if(modalEl) userModal = new bootstrap.Modal(modalEl);
+
+            // Check Admin
             try {
-                const res = await fetch('/api/Users', { headers: { 'Authorization': `Bearer ${token}` } });
-                if(res.ok) {
-                    const users = await res.json();
-                    const tbody = document.getElementById('userTable');
-                    tbody.innerHTML = '';
-
-                    users.forEach(u => {
-                        const statusBadge = u.isActive
-                            ? '<span class="badge bg-success">Hoạt động</span>'
-                            : '<span class="badge bg-warning text-dark">Chờ duyệt / Khóa</span>';
-
-                        const roleBadge = u.role === 'Admin'
-                            ? '<span class="badge bg-warning text-dark">Admin</span>'
-                            : '<span class="badge bg-secondary">Staff</span>';
-
-                        const toggleTitle = u.isActive ? 'Khóa tài khoản' : 'Duyệt / Mở khóa';
-                        const toggleIcon = u.isActive ? 'bi-lock-fill' : 'bi-check-circle-fill';
-                        const toggleClass = u.isActive ? 'btn-outline-danger' : 'btn-success';
-
-                        tbody.innerHTML += `
-                            <tr class="${u.isActive ? '' : 'table-warning'}">
-                                <td><div class="fw-bold">${u.fullName}</div><div class="small text-muted">${u.email}</div></td>
-                                <td>${u.departmentName}</td>
-                                <td>${roleBadge}</td>
-                                <td>${statusBadge}</td>
-                                <td>
-                                    <div class="btn-group">
-                                        <button class="btn btn-sm btn-primary" onclick="editUser('${u.id}', '${u.fullName}', '${u.email}', '${u.departmentId}', '${u.role}')"><i class="bi bi-pencil"></i></button>
-                                        <button class="btn btn-sm ${toggleClass}" onclick="toggleStatus('${u.id}')" title="${toggleTitle}"><i class="bi ${toggleIcon}"></i></button>
-                                    </div>
-                                </td>
-                            </tr>`;
-                    });
+                const p = JSON.parse(atob(token.split('.')[1]));
+                const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+                if (role !== 'Admin') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Từ chối truy cập',
+                        text: 'Chỉ Admin mới được truy cập trang này!',
+                        showConfirmButton: false,
+                        timer: 2000
+                    }).then(() => window.location.href = '/');
                 }
-            } catch(e) { console.error(e); }
+            } catch(e) { window.location.href = '/Login'; }
+
+            loadDepartments();
+            loadUsers();
         }
 
-        async function loadDepartments() {
-            const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
-            if(res.ok) {
-                const depts = await res.json();
-                const sel = document.getElementById('departmentId');
-                depts.forEach(d => {
-                    const opt = document.createElement('option');
-                    opt.value = d.id;
-                    opt.text = d.name || d.Name;
-                    sel.appendChild(opt);
-                });
+        // --- VALIDATION LOGIC ---
+        function validateForm() {
+            let isValid = true;
+            const form = document.getElementById('userForm');
+
+            // Xóa trạng thái lỗi cũ
+            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+            // 1. Tên
+            const fullName = document.getElementById('fullName');
+            if (!fullName.value.trim()) {
+                fullName.classList.add('is-invalid');
+                isValid = false;
             }
+
+            // 2. Email (Fix lỗi Razor @@)
+            const email = document.getElementById('email');
+            if (!email.value.trim() || !email.value.includes('@@')) { // <--- Đã sửa thành @@
+                email.classList.add('is-invalid');
+                document.getElementById('err_email').innerText = "Email không đúng định dạng.";
+                isValid = false;
+            }
+
+            // 3. Phòng ban
+            const dept = document.getElementById('departmentId');
+            if (!dept.value) {
+                dept.classList.add('is-invalid');
+                isValid = false;
+            }
+
+            // 4. Mật khẩu (Chỉ check khi thêm mới)
+            const isUpdate = document.getElementById('userId').value !== "0";
+            if (!isUpdate) {
+                const pass = document.getElementById('password');
+                if (!pass.value.trim() || pass.value.length < 6) {
+                    pass.classList.add('is-invalid');
+                    isValid = false;
+                }
+            }
+
+            return isValid;
         }
 
-        async function toggleStatus(id) {
-            if(!confirm('Thay đổi trạng thái tài khoản này?')) return;
-            const res = await fetch(`/api/Users/toggle/${id}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-            if(res.ok) {
-                const data = await res.json();
-                alert(data.message);
-                loadUsers();
-            } else alert(await res.text());
-        }
+        // --- SUBMIT ---
+        async function submitForm() {
+            if (!validateForm()) return; // Dừng nếu validate thất bại
 
-        document.getElementById('userForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+            const btn = document.getElementById('btnSubmit');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...';
+
             const id = document.getElementById('userId').value;
             const isUpdate = id !== "0";
 
@@ -178,10 +225,8 @@
                 role: document.getElementById('role').value
             };
 
-            if(!isUpdate) {
-                payload.password = document.getElementById('password').value;
-                if(!payload.password) { alert('Nhập mật khẩu'); return; }
-            } else payload.id = id;
+            if(!isUpdate) payload.password = document.getElementById('password').value;
+            else payload.id = id;
 
             const url = isUpdate ? `/api/Users/${id}` : '/api/Users';
             const method = isUpdate ? 'PUT' : 'POST';
@@ -192,30 +237,180 @@
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                if(res.ok) { alert('Thành công!'); resetForm(); loadUsers(); }
-                else alert('Lỗi: ' + await res.text());
-            } catch(e) { alert('Lỗi kết nối'); }
-        });
 
-        async function resetUserPassword() {
-            const id = document.getElementById('userId').value;
-            const newPass = document.getElementById('newPassReset').value;
-            if(!newPass) return alert('Nhập mật khẩu mới');
+                if(res.ok) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Thành công!',
+                        text: isUpdate ? "Đã cập nhật thông tin." : "Đã tạo tài khoản mới.",
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                    userModal.hide();
+                    loadUsers();
+                } else {
+                    const errorText = await res.text();
 
-            if(!confirm('Bạn có chắc chắn muốn đổi mật khẩu cho user này?')) return;
-
-            try {
-                const res = await fetch(`/api/Users/reset-password/${id}`, {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ newPassword: newPass })
-                });
-                if(res.ok) { alert('Đã đổi mật khẩu'); document.getElementById('newPassReset').value=''; }
-                else alert('Lỗi: ' + await res.text());
-            } catch(e) { alert('Lỗi kết nối'); }
+                    // Nếu server trả về lỗi trùng Email, hiển thị dưới ô input
+                    if (errorText.toLowerCase().includes("email")) {
+                        const emailInput = document.getElementById('email');
+                        emailInput.classList.add('is-invalid');
+                        document.getElementById('err_email').innerText = errorText.replace(/['"]+/g, '');
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Lỗi', text: errorText });
+                    }
+                }
+            } catch(e) {
+                Swal.fire({ icon: 'error', title: 'Lỗi hệ thống', text: 'Không thể kết nối server.' });
+            }
+            finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
         }
 
+        // --- CÁC HÀM KHÁC ---
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+        }
+
+        function renderTable(users) {
+            const tbody = document.getElementById('userTable');
+            const noData = document.getElementById('noData');
+            tbody.innerHTML = '';
+
+            if (users.length === 0) {
+                noData.classList.remove('d-none');
+            } else {
+                noData.classList.add('d-none');
+                users.forEach(u => {
+                    const safeName = escapeHtml(u.fullName);
+                    const safeEmail = escapeHtml(u.email);
+                    const isActive = u.isActive;
+
+                    const statusBadge = isActive
+                        ? '<span class="badge bg-success bg-opacity-10 text-success">Hoạt động</span>'
+                        : '<span class="badge bg-danger bg-opacity-10 text-danger">Đã khóa</span>';
+
+                    const roleBadge = u.role === 'Admin'
+                        ? '<span class="badge bg-warning text-dark">Admin</span>'
+                        : '<span class="badge bg-secondary">Staff</span>';
+
+                    const rowClass = isActive ? '' : 'table-light text-muted';
+                    const toggleIcon = isActive ? 'bi-lock-fill' : 'bi-unlock-fill';
+                    const toggleClass = isActive ? 'btn-outline-danger' : 'btn-outline-success';
+
+                    tbody.innerHTML += `
+                        <tr class="${rowClass}">
+                            <td>
+                                <div class="fw-bold text-dark">${u.fullName}</div>
+                                <div class="small text-muted">${u.email}</div>
+                            </td>
+                            <td>${u.departmentName}</td>
+                            <td>${roleBadge}</td>
+                            <td>${statusBadge}</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-primary" onclick="editUser('${u.id}', '${safeName}', '${safeEmail}', '${u.departmentId}', '${u.role}')"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm ${toggleClass}" onclick="confirmToggleStatus('${u.id}')"><i class="bi ${toggleIcon}"></i></button>
+                            </td>
+                        </tr>`;
+                });
+            }
+        }
+
+        async function loadUsers() {
+            const search = document.getElementById('searchKeyword').value;
+            const deptId = document.getElementById('filterDept').value;
+            let url = `/api/Users?search=${encodeURIComponent(search)}`;
+            if(deptId) url += `&deptId=${deptId}`;
+
+            try {
+                const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+                if(res.ok) {
+                    const users = await res.json();
+                    renderTable(users);
+                }
+            } catch(e) {}
+        }
+
+        function handleSearch() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(loadUsers, 500);
+        }
+
+        async function loadDepartments() {
+            try {
+                const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                if(res.ok) {
+                    const depts = await res.json();
+                    const filterSel = document.getElementById('filterDept');
+                    const modalSel = document.getElementById('departmentId');
+                    filterSel.innerHTML = '<option value="">-- Tất cả phòng ban --</option>';
+                    modalSel.innerHTML = '<option value="">-- Chọn --</option>';
+                    depts.forEach(d => {
+                        const name = d.name || d.Name;
+                        const id = d.id || d.Id;
+                        const opt1 = document.createElement('option'); opt1.value = id; opt1.text = name; filterSel.appendChild(opt1);
+                        const opt2 = document.createElement('option'); opt2.value = id; opt2.text = name; modalSel.appendChild(opt2);
+                    });
+                }
+            } catch(e) {}
+        }
+
+        function confirmToggleStatus(id) {
+            Swal.fire({
+                title: 'Xác nhận?',
+                text: "Thay đổi trạng thái hoạt động của tài khoản?",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Đồng ý',
+                cancelButtonText: 'Hủy'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const res = await fetch(`/api/Users/toggle/${id}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+                        if(res.ok) {
+                            loadUsers();
+                            Swal.fire('Thành công!', 'Đã cập nhật trạng thái.', 'success');
+                        } else Swal.fire('Lỗi', await res.text(), 'error');
+                    } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
+                }
+            });
+        }
+
+        function confirmResetPassword() {
+            const id = document.getElementById('userId').value;
+            const newPass = document.getElementById('newPassReset').value;
+            if(!newPass) { Swal.fire('Lỗi', 'Vui lòng nhập mật khẩu mới', 'warning'); return; }
+
+            Swal.fire({
+                title: 'Đổi mật khẩu?',
+                text: "Hành động này không thể hoàn tác.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Đổi ngay'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const res = await fetch(`/api/Users/reset-password/${id}`, {
+                            method: 'POST',
+                            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ newPassword: newPass })
+                        });
+                        if(res.ok) {
+                            Swal.fire('Thành công!', 'Đã đổi mật khẩu.', 'success');
+                            document.getElementById('newPassReset').value='';
+                        } else Swal.fire('Lỗi', await res.text(), 'error');
+                    } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
+                }
+            });
+        }
+
+        function openCreateModal() { resetForm(); userModal.show(); }
+
         function editUser(id, name, email, deptId, role) {
+            resetForm();
             document.getElementById('userId').value = id;
             document.getElementById('fullName').value = name;
             document.getElementById('email').value = email;
@@ -225,24 +420,23 @@
             document.getElementById('email').disabled = true;
             document.getElementById('passwordGroup').classList.add('d-none');
             document.getElementById('resetPassPanel').classList.remove('d-none');
-            document.getElementById('btnCancel').classList.remove('d-none');
 
-            document.getElementById('formTitle').innerText = '✏️ Sửa nhân viên';
+            document.getElementById('modalTitle').innerText = '✏️ Chỉnh sửa thông tin';
             document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
-            document.getElementById('btnSubmit').classList.replace('btn-primary', 'btn-warning');
+
+            userModal.show();
         }
 
         function resetForm() {
             document.getElementById('userForm').reset();
+            document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
             document.getElementById('userId').value = "0";
             document.getElementById('email').disabled = false;
             document.getElementById('passwordGroup').classList.remove('d-none');
             document.getElementById('resetPassPanel').classList.add('d-none');
-            document.getElementById('btnCancel').classList.add('d-none');
-
-            document.getElementById('formTitle').innerText = '➕ Thêm nhân viên mới';
+            document.getElementById('modalTitle').innerText = '➕ Thêm nhân viên mới';
             document.getElementById('btnSubmit').innerText = 'Tạo tài khoản';
-            document.getElementById('btnSubmit').classList.replace('btn-warning', 'btn-primary');
         }
     </script>
 }
