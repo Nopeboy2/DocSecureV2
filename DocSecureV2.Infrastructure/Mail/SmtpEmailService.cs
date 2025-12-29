@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using System;
 using System.Net;
 using System.Net.Mail;
+using System.Threading.Tasks;
 using DocSecureV2.Application.Interfaces;
 
 namespace DocSecureV2.Infrastructure.Mail
@@ -20,25 +22,38 @@ namespace DocSecureV2.Infrastructure.Mail
 
         public async Task SendEmailAsync(string email, string subject, string htmlMessage)
         {
-            // --- TÍNH NĂNG MỚI: In nội dung mail ra Console (Dự phòng cho Dev) ---
-            _logger.LogWarning("================ EMAIL DEBUG ================");
-            _logger.LogWarning($"To: {email}");
-            _logger.LogWarning($"Subject: {subject}");
-            _logger.LogWarning($"Content: {htmlMessage}");
-            _logger.LogWarning("=============================================");
-            // ---------------------------------------------------------------------
-
+            // 1. Lấy cấu hình
             var host = _configuration["EmailSettings:Host"];
             var portString = _configuration["EmailSettings:Port"];
             var fromEmail = _configuration["EmailSettings:Mail"];
             var password = _configuration["EmailSettings:Password"];
-            var displayName = _configuration["EmailSettings:DisplayName"];
+            var displayName = _configuration["EmailSettings:DisplayName"] ?? "DocSecure System";
+            var enableSslString = _configuration["EmailSettings:EnableSsl"]; // Thêm cấu hình này
 
-            if (!int.TryParse(portString, out int port))
+            // 2. Validate cấu hình quan trọng
+            if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(fromEmail))
             {
-                port = 587;
-                _logger.LogWarning($"[SMTP] Có lỗi parse port '{portString}'. Dùng mặc định {port}.");
+                _logger.LogError("❌ [SMTP] Thiếu cấu hình Host hoặc Email gửi đi. Kiểm tra appsettings.json.");
+                return;
             }
+
+            // 3. Xử lý Port & SSL
+            if (!int.TryParse(portString, out int port)) port = 587; // Mặc định 587
+
+            bool enableSsl;
+            if (!bool.TryParse(enableSslString, out enableSsl))
+            {
+                // Nếu không cấu hình, tự động đoán dựa trên port
+                enableSsl = (port != 25 && port != 1025);
+            }
+
+            // --- LOG DEBUG (Chỉ hiện warning để dễ thấy trong console development) ---
+            _logger.LogWarning("📨 [SMTP] Đang gửi mail...");
+            _logger.LogWarning($"   - To: {email}");
+            _logger.LogWarning($"   - Subject: {subject}");
+            _logger.LogWarning($"   - Host: {host}:{port} | SSL: {enableSsl}");
+            // Lưu ý: Không log nội dung HTML ở production để bảo mật mã OTP
+            // ---------------------------------------------------------------------
 
             try
             {
@@ -52,32 +67,26 @@ namespace DocSecureV2.Infrastructure.Mail
 
                     using (var client = new SmtpClient(host, port))
                     {
-                        // Cấu hình chuẩn cho Mailpit (Docker) và Gmail
-                        client.DeliveryMethod = SmtpDeliveryMethod.Network;
-                        client.Timeout = 5000; // 5 giây timeout để không treo app
-
-                        if (port == 1025 || port == 25)
-                        {
-                            client.EnableSsl = false; // Mailpit không dùng SSL
-                        }
-                        else
-                        {
-                            client.EnableSsl = true; // Gmail/Outlook cần SSL
-                        }
-
                         client.UseDefaultCredentials = false;
                         client.Credentials = new NetworkCredential(fromEmail, password ?? "");
+                        client.EnableSsl = enableSsl;
+                        client.DeliveryMethod = SmtpDeliveryMethod.Network;
+                        client.Timeout = 10000; // 10 giây timeout
 
                         await client.SendMailAsync(message);
-                        _logger.LogInformation($"✅ [SMTP] Đã gửi mail thành công tới: {email}");
+                        _logger.LogInformation($"✅ [SMTP] Gửi thành công tới: {email}");
                     }
                 }
             }
+            catch (SmtpException smtpEx)
+            {
+                _logger.LogError(smtpEx, $"❌ [SMTP ERROR] Lỗi kết nối SMTP: {smtpEx.StatusCode} - {smtpEx.Message}");
+                // Có thể throw lại để Controller biết là gửi lỗi
+                // throw; 
+            }
             catch (Exception ex)
             {
-                // Chỉ log lỗi chứ KHÔNG throw exception để tránh làm crash app người dùng
-                // Vì ta đã in nội dung ra console rồi, họ vẫn có thể thao tác tiếp được.
-                _logger.LogError(ex, $"❌ [SMTP] Gửi mail thất bại tới {email}. Hãy kiểm tra Console để lấy link.");
+                _logger.LogError(ex, $"❌ [GENERAL ERROR] Lỗi không xác định khi gửi mail tới {email}");
             }
         }
     }

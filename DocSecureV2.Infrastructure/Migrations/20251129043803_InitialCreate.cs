@@ -103,7 +103,7 @@ namespace DocSecureV2.Infrastructure.Migrations
                     (
                         ""DepartmentId"" = (current_setting('app.current_user_dept', true)::int)
                         AND (
-                            ""Status"" = 'Published'
+                            ""Status"" = '                  Published'
                             OR
                             (""Status"" = 'Pending' AND current_setting('app.current_user_role', true) = 'Manager')
                         )

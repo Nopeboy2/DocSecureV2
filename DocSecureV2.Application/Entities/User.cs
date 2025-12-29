@@ -34,5 +34,13 @@ namespace DocSecureV2.Domain.Entities
         public DateTime? PasswordResetTokenExpires { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow.AddHours(7);
+        [MaxLength(10)]
+        public string? TwoFactorCode { get; set; } // Mã PIN 6 số
+
+        public DateTime? TwoFactorExpiry { get; set; } // Thời gian hết hạn
+
+        // SessionId dùng để định danh phiên đăng nhập tạm thời (thay vì dùng ID thật để tránh lộ)
+        [MaxLength(100)]
+        public string? TempSessionId { get; set; }
     }
 }

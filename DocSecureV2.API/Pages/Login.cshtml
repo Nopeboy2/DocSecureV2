@@ -1,20 +1,17 @@
 ﻿@page
 @{
     Layout = "Shared/_Layout";
-    ViewData["Title"] = "Đăng nhập";
+    ViewData["Title"] = "Đăng nhập an toàn";
 }
 
-<!-- TÙY CHỈNH CSS RIÊNG CHO TRANG LOGIN -->
 <style>
-    /* 1. Thay nền xanh bằng hình ảnh văn phòng hiện đại */
+    /* 1. Background văn phòng hiện đại */
     .login-layout-body {
-        /* Hình ảnh chủ đề Business & Documents: Bàn làm việc với laptop và tài liệu */
-        background: url('https://images.unsplash.com/photo-1450101499163-c8848c66ca85?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed !important;
+        background: url('https://images.unsplash.com/photo-1497215728101-856f4ea42174?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed !important;
         background-size: cover !important;
         position: relative;
     }
 
-        /* Lớp phủ màu tối để làm nổi bật form */
         .login-layout-body::before {
             content: "";
             position: absolute;
@@ -22,19 +19,20 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: rgba(0, 0, 0, 0.5); /* Tăng độ tối lên 50% để chữ rõ hơn trên nền sáng */
+            background: rgba(15, 23, 42, 0.6); /* Tối màu xanh đen sang trọng */
             z-index: -1;
         }
 
-    /* 2. Hiệu ứng kính mờ (Glassmorphism) cho Card */
+    /* 2. Glassmorphism Card */
     .login-card {
         background: rgba(255, 255, 255, 0.95) !important;
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        box-shadow: 0 20px 40px rgba(0,0,0,0.2) !important;
+        overflow: hidden; /* Để chứa animation */
     }
 
-    /* Input đẹp hơn */
+    /* Input & Button Styling */
     .form-control-lg {
         font-size: 0.95rem;
     }
@@ -42,24 +40,60 @@
     .input-group-text {
         background-color: #fff;
     }
+
+    /* Input Mã PIN */
+    .pin-input {
+        letter-spacing: 0.8rem;
+        text-align: center;
+        font-weight: bold;
+        font-size: 1.5rem;
+        color: #0d6efd;
+    }
+
+        .pin-input::placeholder {
+            letter-spacing: normal;
+            font-size: 0.9rem;
+            font-weight: normal;
+        }
+
+    /* Animation chuyển cảnh */
+    .fade-in {
+        animation: fadeIn 0.4s ease-in-out;
+    }
+
+    @@keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
 </style>
 
-<!-- Sử dụng Card đẹp, thêm mx-auto để căn giữa tuyệt đối -->
-<div class="card border-0 rounded-4 login-card mx-auto" style="width: 100%; max-width: 420px;">
+<div class="card border-0 rounded-4 login-card mx-auto fade-in" style="width: 100%; max-width: 440px;">
     <div class="card-body p-5">
+
+        <!-- HEADER CHUNG -->
         <div class="text-center mb-4">
             <div class="mb-3">
                 <span class="bg-primary bg-opacity-10 text-primary rounded-circle p-3 d-inline-flex">
                     <i class="bi bi-shield-lock-fill fs-2"></i>
                 </span>
             </div>
-            <h4 class="fw-bold text-dark">DocSecure Login</h4>
-            <p class="text-muted small">Hệ thống quản lý văn bản nội bộ</p>
+            <h4 class="fw-bold text-dark mb-1">DocSecure</h4>
+            <p class="text-muted small" id="loginSubtitle">Đăng nhập hệ thống quản lý</p>
         </div>
 
-        <!-- Khu vực thông báo lỗi -->
-        <div id="errorAlert" class="alert alert-danger d-none text-center p-2 small border-0 bg-danger bg-opacity-10 text-danger mb-3 rounded-3"></div>
+        <!-- THÔNG BÁO LỖI -->
+        <div id="errorAlert" class="alert alert-danger d-none text-center p-2 small border-0 bg-danger bg-opacity-10 text-danger mb-3 rounded-2"></div>
 
+        <!-- ======================= -->
+        <!-- BƯỚC 1: NHẬP PASSWORD -->
+        <!-- ======================= -->
         <form id="loginForm">
             <div class="mb-3">
                 <label class="form-label fw-bold small text-secondary">EMAIL</label>
@@ -82,96 +116,236 @@
 
             <div class="d-grid gap-2 mb-4">
                 <button type="submit" id="btnLogin" class="btn btn-primary btn-lg fw-bold shadow-sm">
-                    <span id="btnText">Đăng nhập</span>
-                    <span id="btnSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                    <span id="btnText">Tiếp tục</span>
+                    <span id="btnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                 </button>
             </div>
 
             <div class="d-flex justify-content-between align-items-center mt-3">
                 <a href="/ForgotPassword" class="text-decoration-none small text-muted">Quên mật khẩu?</a>
-                <a href="/Register" class="text-decoration-none small fw-bold">Đăng ký tài khoản</a>
+                <a href="/Register" class="text-decoration-none small fw-bold">Đăng ký mới</a>
             </div>
         </form>
+
+        <!-- ======================= -->
+        <!-- BƯỚC 2: NHẬP MÃ 2FA -->
+        <!-- ======================= -->
+        <form id="twoFaForm" class="d-none fade-in">
+            <div class="text-center mb-4">
+                <p class="small text-muted mb-1">Mã xác thực đã được gửi tới:</p>
+                <p class="fw-bold text-dark" id="maskedEmail">...</p>
+            </div>
+
+            <div class="mb-4">
+                <input type="text" id="pinCode" class="form-control form-control-lg pin-input border-primary"
+                       placeholder="______" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required>
+                <div class="form-text text-center mt-2">Nhập 6 chữ số trong email của bạn</div>
+            </div>
+
+            <div class="d-grid gap-2 mb-3">
+                <button type="submit" id="btnVerify" class="btn btn-success btn-lg fw-bold shadow-sm">
+                    <span id="btnVerifyText">Xác thực & Đăng nhập</span>
+                    <span id="btnVerifySpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
+                </button>
+            </div>
+
+            <div class="text-center mt-4">
+                <p class="small text-muted mb-1">Bạn không nhận được mã?</p>
+                <button type="button" id="btnResend" class="btn btn-link btn-sm text-decoration-none p-0" disabled onclick="resendCode()">
+                    Gửi lại mã (<span id="countdown">60</span>s)
+                </button>
+            </div>
+
+            <div class="text-center mt-3 pt-3 border-top">
+                <a href="javascript:void(0)" onclick="backToLogin()" class="text-decoration-none small text-muted">
+                    <i class="bi bi-arrow-left"></i> Quay lại đăng nhập
+                </a>
+            </div>
+        </form>
+
     </div>
 </div>
 
 @section Scripts {
     <script>
-        // 1. Dọn dẹp token cũ để tránh lỗi
-        localStorage.removeItem('token');
+        // --- KHỞI TẠO ---
+        localStorage.removeItem('token'); // Xóa token cũ
+        let tempToken = ""; // Token phiên tạm thời
+        let countdownInterval;
 
-        // 2. Hàm ẩn hiện mật khẩu
+        // --- CÁC HÀM XỬ LÝ ---
+
         function togglePasswordVisibility() {
-            const passwordInput = document.getElementById('password');
+            const input = document.getElementById('password');
             const icon = document.getElementById('togglePasswordIcon');
-
-            if (passwordInput.type === 'password') {
-                passwordInput.type = 'text';
-                icon.classList.remove('bi-eye');
-                icon.classList.add('bi-eye-slash');
-            } else {
-                passwordInput.type = 'password';
-                icon.classList.remove('bi-eye-slash');
-                icon.classList.add('bi-eye');
-            }
+            if (input.type === 'password') { input.type = 'text'; icon.classList.replace('bi-eye', 'bi-eye-slash'); }
+            else { input.type = 'password'; icon.classList.replace('bi-eye-slash', 'bi-eye'); }
         }
 
+        function showError(msg) {
+            const el = document.getElementById('errorAlert');
+            el.innerText = msg;
+            el.classList.remove('d-none');
+            // Tự ẩn sau 5s
+            setTimeout(() => el.classList.add('d-none'), 5000);
+        }
+
+        // BƯỚC 1: XỬ LÝ LOGIN (EMAIL/PASS)
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
 
+            // UI Loading
             const btn = document.getElementById('btnLogin');
-            const btnText = document.getElementById('btnText');
-            const btnSpinner = document.getElementById('btnSpinner');
-            const errorAlert = document.getElementById('errorAlert');
-
-            // Hiệu ứng Loading
-            btn.disabled = true;
-            btnText.innerText = 'Đang xử lý...';
-            btnSpinner.classList.remove('d-none');
-            errorAlert.classList.add('d-none'); // Ẩn lỗi cũ
+            const txt = document.getElementById('btnText');
+            const spin = document.getElementById('btnSpinner');
+            btn.disabled = true; txt.innerText = 'Đang kiểm tra...'; spin.classList.remove('d-none');
+            document.getElementById('errorAlert').classList.add('d-none');
 
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
 
             try {
-                // Gọi API
                 const res = await fetch('/api/Auth/Login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password })
                 });
 
+                const data = await res.json();
+
                 if (res.ok) {
-                    const data = await res.json();
+                    if (data.require2FA) {
+                        // === CHUYỂN SANG BƯỚC 2: 2FA ===
+                        tempToken = data.tempToken;
+                        document.getElementById('maskedEmail').innerText = email; // Hiển thị email để user check
 
-                    // Lưu Token
-                    localStorage.setItem('token', data.token);
+                        // Chuyển giao diện
+                        document.getElementById('loginForm').classList.add('d-none');
+                        document.getElementById('twoFaForm').classList.remove('d-none');
+                        document.getElementById('loginSubtitle').innerText = "Xác thực hai lớp (2FA)";
 
-                    // Chuyển hướng về Trang chủ (Dashboard)
-                    // Lưu ý: Trang Index mặc định đường dẫn là '/'
-                    window.location.href = '/';
+                        // Focus vào ô nhập PIN ngay
+                        document.getElementById('pinCode').focus();
+
+                        // Bắt đầu đếm ngược gửi lại
+                        startTimer(60);
+                    } else {
+                        // Trường hợp không cần 2FA (nếu có logic này sau này)
+                        finishLogin(data.token);
+                    }
                 } else {
-                    // Xử lý lỗi hiển thị
-                    let msg = "Sai tài khoản hoặc mật khẩu!";
-                    try {
-                        const text = await res.text();
-                        // Nếu server trả về text lỗi cụ thể, hiển thị nó (bỏ dấu ngoặc kép nếu có)
-                        if (text) msg = text.replace(/['"]+/g, '');
-                    } catch {}
-
-                    errorAlert.innerText = msg;
-                    errorAlert.classList.remove('d-none');
+                    showError(data.title || data || "Sai tài khoản hoặc mật khẩu");
                 }
             } catch (err) {
                 console.error(err);
-                errorAlert.innerText = "Lỗi kết nối đến máy chủ!";
-                errorAlert.classList.remove('d-none');
+                showError("Lỗi kết nối đến máy chủ.");
             } finally {
-                // Reset nút bấm
-                btn.disabled = false;
-                btnText.innerText = 'Đăng nhập';
-                btnSpinner.classList.add('d-none');
+                btn.disabled = false; txt.innerText = 'Tiếp tục'; spin.classList.add('d-none');
             }
         });
+
+        // BƯỚC 2: XỬ LÝ VERIFY (PIN)
+        document.getElementById('twoFaForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const btn = document.getElementById('btnVerify');
+            const txt = document.getElementById('btnVerifyText');
+            const spin = document.getElementById('btnVerifySpinner');
+            const code = document.getElementById('pinCode').value;
+
+            if (!code || code.length < 6) { showError("Vui lòng nhập đủ 6 số."); return; }
+
+            btn.disabled = true; txt.innerText = 'Đang xác thực...'; spin.classList.remove('d-none');
+            document.getElementById('errorAlert').classList.add('d-none');
+
+            try {
+                const res = await fetch('/api/Auth/verify-2fa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tempToken: tempToken, code: code })
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    finishLogin(data.token);
+                } else {
+                    showError(data.title || data || "Mã xác thực không đúng hoặc đã hết hạn.");
+                    btn.disabled = false; txt.innerText = 'Xác thực & Đăng nhập'; spin.classList.add('d-none');
+                }
+            } catch (err) {
+                showError("Lỗi kết nối.");
+                btn.disabled = false; txt.innerText = 'Xác thực & Đăng nhập'; spin.classList.add('d-none');
+            }
+        });
+
+        // HÀM GỬI LẠI MÃ
+        async function resendCode() {
+            const btnResend = document.getElementById('btnResend');
+            if (btnResend.disabled) return;
+
+            btnResend.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang gửi...';
+
+            try {
+                const res = await fetch('/api/Auth/resend-2fa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tempToken: tempToken })
+                });
+
+                if (res.ok) {
+                    Swal.fire({ icon: 'success', title: 'Đã gửi lại!', text: 'Vui lòng kiểm tra email của bạn.', timer: 2000, showConfirmButton: false });
+                    startTimer(60); // Reset timer
+                } else {
+                    showError("Không thể gửi lại mã. Vui lòng thử lại sau.");
+                }
+            } catch {
+                showError("Lỗi kết nối.");
+            }
+        }
+
+        // HÀM ĐẾM NGƯỢC
+        function startTimer(duration) {
+            let timer = duration;
+            const btnResend = document.getElementById('btnResend');
+            const counterDisplay = document.getElementById('countdown');
+
+            btnResend.disabled = true;
+            btnResend.classList.add('text-muted');
+            btnResend.classList.remove('text-primary');
+
+            clearInterval(countdownInterval);
+            countdownInterval = setInterval(function () {
+                counterDisplay.textContent = timer;
+                btnResend.innerHTML = `Gửi lại mã (${timer}s)`;
+
+                if (--timer < 0) {
+                    clearInterval(countdownInterval);
+                    btnResend.disabled = false;
+                    btnResend.innerHTML = `<i class="bi bi-arrow-repeat"></i> Gửi lại mã ngay`;
+                    btnResend.classList.remove('text-muted');
+                    btnResend.classList.add('text-primary');
+                }
+            }, 1000);
+        }
+
+        // HÀM HOÀN TẤT ĐĂNG NHẬP
+        function finishLogin(token) {
+            localStorage.setItem('token', token);
+            // Hiệu ứng chuyển trang mượt
+            document.querySelector('.login-card').classList.add('fade-out');
+            setTimeout(() => {
+                window.location.href = '/';
+            }, 500);
+        }
+
+        // HÀM QUAY LẠI BƯỚC 1
+        function backToLogin() {
+            document.getElementById('twoFaForm').classList.add('d-none');
+            document.getElementById('loginForm').classList.remove('d-none');
+            document.getElementById('loginSubtitle').innerText = "Đăng nhập hệ thống quản lý";
+            document.getElementById('password').value = ''; // Xóa pass để an toàn
+            document.getElementById('errorAlert').classList.add('d-none');
+        }
     </script>
 }

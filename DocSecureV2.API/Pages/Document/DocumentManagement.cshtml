@@ -4,13 +4,15 @@
     ViewData["Title"] = "Quản lý văn bản";
 }
 
-<!-- Thư viện Popup -->
+<!-- SweetAlert -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<!-- 1. HEADER & NÚT THÊM -->
+<!-- ================= HEADER ================= -->
 <div class="d-flex justify-content-between align-items-center mb-4 pt-2">
     <div>
-        <h4 class="text-primary fw-bold mb-0"><i class="bi bi-folder2-open me-2"></i>Quản lý văn bản</h4>
+        <h4 class="text-primary fw-bold mb-0">
+            <i class="bi bi-folder2-open me-2"></i>Quản lý văn bản
+        </h4>
         <small class="text-muted">Hệ thống lưu trữ và tra cứu văn bản tập trung</small>
     </div>
     <button class="btn btn-success fw-bold px-4 shadow-sm" onclick="openUploadModal()">
@@ -18,43 +20,41 @@
     </button>
 </div>
 
-<!-- 2. THANH CÔNG CỤ TÌM KIẾM -->
+<!-- ================= FILTER ================= -->
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-4 bg-light rounded-3">
-        <h6 class="fw-bold text-muted mb-3"><i class="bi bi-funnel-fill me-1"></i> Bộ lọc tìm kiếm</h6>
+        <h6 class="fw-bold text-muted mb-3">
+            <i class="bi bi-funnel-fill me-1"></i> Bộ lọc tìm kiếm
+        </h6>
         <div class="row g-3 align-items-end">
-            <!-- Tìm kiếm theo tên -->
             <div class="col-md-4">
-                <label class="form-label fw-bold small text-secondary">Từ khóa</label>
+                <label class="form-label fw-bold small">Từ khóa</label>
                 <div class="input-group">
-                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="searchTitle" class="form-control border-start-0" placeholder="Nhập tên văn bản...">
+                    <span class="input-group-text bg-white border-end-0">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input id="searchTitle" class="form-control border-start-0"
+                           placeholder="Nhập tên văn bản..." onkeyup="handleSearch()">
                 </div>
             </div>
 
-            <!-- Lọc theo Kho -->
             <div class="col-md-3">
-                <label class="form-label fw-bold small text-secondary">Kho tài liệu</label>
-                <select id="filterFolder" class="form-select">
-                    <option value="">-- Tất cả kho --</option>
-                </select>
+                <label class="form-label fw-bold small">Kho tài liệu</label>
+                <select id="filterFolder" class="form-select"></select>
             </div>
 
-            <!-- Từ ngày -->
             <div class="col-md-2">
-                <label class="form-label fw-bold small text-secondary">Từ ngày</label>
+                <label class="form-label fw-bold small">Từ ngày</label>
                 <input type="date" id="filterFromDate" class="form-control">
             </div>
 
-            <!-- Đến ngày -->
             <div class="col-md-2">
-                <label class="form-label fw-bold small text-secondary">Đến ngày</label>
+                <label class="form-label fw-bold small">Đến ngày</label>
                 <input type="date" id="filterToDate" class="form-control">
             </div>
 
-            <!-- Nút Lọc Dữ Liệu -->
             <div class="col-md-1">
-                <button class="btn btn-primary w-100 fw-bold" onclick="applyDateFilter()" title="Tìm kiếm">
+                <button class="btn btn-primary w-100 fw-bold" onclick="applyDateFilter()">
                     <i class="bi bi-search"></i>
                 </button>
             </div>
@@ -62,78 +62,70 @@
     </div>
 </div>
 
-<!-- 3. DANH SÁCH & PHÂN TRANG -->
+<!-- ================= TABLE ================= -->
 <div class="card p-3 shadow-sm border-0">
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 25%">Tiêu đề / Ngày tạo</th>
-                    <th style="width: 15%">Kho tài liệu</th>
-                    <th style="width: 15%">Phòng ban</th>
-                    <th style="width: 15%">Tóm tắt AI</th> <!-- CỘT MỚI THÊM -->
-                    <th style="width: 10%">Trạng thái</th>
-                    <th style="width: 20%" class="text-end">Hành động</th>
+                    <th>Tiêu đề / Ngày tạo</th>
+                    <th>Kho</th>
+                    <th>Phòng ban</th>
+                    <th class="text-center">Tóm tắt AI</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Hành động</th>
                 </tr>
             </thead>
             <tbody id="docTable"></tbody>
         </table>
 
         <div id="noData" class="text-center py-5 d-none">
-            <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
-            <p class="text-muted mt-2">Không tìm thấy dữ liệu phù hợp.</p>
+            <i class="bi bi-inbox text-muted" style="font-size:3rem"></i>
+            <p class="text-muted mt-2">Không có dữ liệu</p>
         </div>
     </div>
 
-    <!-- THANH PHÂN TRANG -->
-    <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top d-none" id="paginationArea">
-        <div class="text-muted small">
-            Hiển thị <span id="lblStart" class="fw-bold">0</span> - <span id="lblEnd" class="fw-bold">0</span>
-            trên tổng <span id="lblTotal" class="fw-bold text-primary">0</span> bản ghi
-        </div>
-        <nav>
-            <ul class="pagination pagination-sm mb-0 justify-content-end" id="paginationUl">
-                <!-- JS Render -->
-            </ul>
-        </nav>
+    <div id="paginationArea"
+         class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top d-none">
+        <small class="text-muted">
+            Hiển thị <b id="lblStart">0</b> - <b id="lblEnd">0</b> /
+            <b id="lblTotal" class="text-primary">0</b>
+        </small>
+        <ul class="pagination pagination-sm mb-0" id="paginationUl"></ul>
     </div>
 </div>
 
-<!-- 4. MODAL UPLOAD / EDIT -->
-<div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+<!-- ================= MODAL UPLOAD ================= -->
+<div class="modal fade" id="uploadModal" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold" id="modalTitle">⬆️ Upload Văn bản mới</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h5 id="modalTitle" class="modal-title fw-bold">⬆️ Upload Văn bản</h5>
+                <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
+
             <div class="modal-body p-4">
-                <form id="uploadForm" novalidate>
+                <form id="uploadForm">
                     <input type="hidden" id="docId" value="0">
-
                     <div class="row g-3">
-                        <div class="col-md-12">
-                            <label class="form-label fw-bold">Tiêu đề văn bản <span class="text-danger">*</span></label>
-                            <input type="text" id="docTitle" class="form-control form-control-lg" required>
-                            <div class="invalid-feedback">Vui lòng nhập tiêu đề.</div>
+                        <div class="col-12">
+                            <label class="fw-bold">Tiêu đề *</label>
+                            <input id="docTitle" class="form-control form-control-lg">
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Kho lưu trữ</label>
-                            <select id="docFolder" class="form-select">
-                                <option value="">-- Chưa phân loại --</option>
-                            </select>
+                            <label class="fw-bold">Kho</label>
+                            <select id="docFolder" class="form-select"></select>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Phòng ban</label>
-                            <select id="docDept" class="form-select bg-light" disabled></select>
-                            <div class="form-text fst-italic" id="deptAutoMsg">Tự động lấy theo tài khoản.</div>
-                            <div class="invalid-feedback" id="err_dept">Vui lòng chọn phòng ban.</div>
+                            <label class="fw-bold">Phòng ban</label>
+                            <select id="docDept" class="form-select bg-light"></select>
+                            <div id="deptAutoMsg" class="form-text fst-italic"></div>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Trạng thái</label>
+                            <label class="fw-bold">Trạng thái</label>
                             <select id="docStatus" class="form-select">
                                 <option value="Draft">Bản nháp</option>
                                 <option value="Published">Công bố</option>
@@ -141,76 +133,83 @@
                         </div>
 
                         <div class="col-md-6" id="fileUploadArea">
-                            <label class="form-label fw-bold">File đính kèm <span class="text-danger">*</span></label>
-                            <input type="file" id="docFile" class="form-control" required>
-                            <div class="invalid-feedback">Vui lòng chọn file.</div>
+                            <label class="fw-bold">File *</label>
+                            <input type="file" id="docFile" class="form-control">
                         </div>
 
                         <div class="col-12 d-none" id="editFileMessage">
-                            <div class="alert alert-info py-2 mb-0 small">
-                                <i class="bi bi-info-circle me-1"></i> File gốc được giữ nguyên nếu bạn không chọn file mới.
+                            <div class="alert alert-info py-2 small">
+                                File cũ được giữ nguyên nếu không chọn file mới
                             </div>
                         </div>
                     </div>
                 </form>
             </div>
+
             <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" id="btnSubmit" class="btn btn-primary px-4 fw-bold" onclick="submitForm()">
-                    <i class="bi bi-save me-1"></i> Lưu lại
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button id="btnSubmit" class="btn btn-primary fw-bold" onclick="submitForm()">
+                    <i class="bi bi-save"></i> Lưu
                 </button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- 5. MODAL CHIA SẺ -->
-<div class="modal fade" id="shareModal" tabindex="-1" aria-hidden="true">
+<!-- ================= MODAL SHARE ================= -->
+<div class="modal fade" id="shareModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-info text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-share-fill me-2"></i>Chia sẻ văn bản</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-share-fill me-2"></i>Chia sẻ
+                </h5>
+                <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
+
             <div class="modal-body p-4">
                 <input type="hidden" id="shareDocId">
-                <h6 class="fw-bold mb-3 text-primary" id="shareDocTitle">...</h6>
-                <p class="text-muted small mb-3">Chọn các phòng ban được phép xem và tải văn bản này:</p>
-
-                <div id="deptCheckboxes" class="d-flex flex-column gap-2 border p-3 rounded bg-light" style="max-height: 300px; overflow-y: auto;">
-                    <div class="text-center text-muted"><span class="spinner-border spinner-border-sm"></span> Đang tải phòng ban...</div>
-                </div>
+                <h6 id="shareDocTitle" class="fw-bold text-primary mb-3"></h6>
+                <div id="deptCheckboxes"
+                     class="border rounded p-3 bg-light"
+                     style="max-height:300px;overflow:auto"></div>
             </div>
+
             <div class="modal-footer bg-light">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" class="btn btn-info text-white fw-bold px-4" onclick="submitShare()">Lưu chia sẻ</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button class="btn btn-info text-white fw-bold" onclick="submitShare()">Lưu</button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- 6. MODAL AI RESULT (MỚI THÊM) -->
-<div class="modal fade" id="aiModal" tabindex="-1" aria-hidden="true">
+<!-- ================= MODAL AI (UI ĐÃ LÀM ĐẸP) ================= -->
+<div class="modal fade" id="aiModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-warning bg-opacity-10 border-bottom-0">
-                <h5 class="modal-title fw-bold text-dark">
+            <div class="modal-header bg-warning bg-opacity-10 border-0">
+                <h5 class="modal-title fw-bold">
                     <i class="bi bi-stars text-warning me-2"></i>Tóm tắt thông minh
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
             </div>
+
             <div class="modal-body p-4">
-                <h6 class="fw-bold mb-3 text-primary" id="aiDocTitle">...</h6>
-                <!-- Nội dung AI sẽ đổ vào đây -->
-                <div id="aiContent" class="p-3 bg-light rounded border border-warning border-opacity-25 text-dark small" style="line-height: 1.6; white-space: pre-wrap; min-height: 100px;">
+                <h6 id="aiDocTitle" class="fw-bold text-primary mb-3"></h6>
+                <div id="aiContent"
+                     class="p-3 bg-light rounded border border-warning border-opacity-25 small"
+                     style="white-space:pre-wrap;line-height:1.6">
                     Đang phân tích...
                 </div>
-                <div class="mt-2 text-end">
-                    <small class="text-muted fst-italic">Powered by Google Gemini AI</small>
-                </div>
+               @*  <div class="text-end mt-2">
+                    <small class="text-muted fst-italic">
+                        Powered by Google Gemini AI
+                    </small>
+                </div> *@
             </div>
-            <div class="modal-footer border-top-0 bg-light">
-                <button type="button" class="btn btn-sm btn-dark px-4" data-bs-dismiss="modal">Đóng</button>
+
+            <div class="modal-footer bg-light border-0">
+                <button class="btn btn-sm btn-dark px-4" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>
     </div>
@@ -237,14 +236,15 @@
         try {
             const p = JSON.parse(atob(token.split('.')[1]));
             userRole = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-            userDeptId = p.DepartmentId || '';
+            // Fix: Lấy DepartmentId cẩn thận hơn (check cả hoa/thường)
+            userDeptId = p.DepartmentId || p.departmentId || '';
             currentUserId = p['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] || p.sub || '';
         } catch(e) {}
 
         document.addEventListener('DOMContentLoaded', function() {
             var m1 = document.getElementById('uploadModal'); if(m1) uploadModal = new bootstrap.Modal(m1);
             var m2 = document.getElementById('shareModal'); if(m2) shareModal = new bootstrap.Modal(m2);
-            var m3 = document.getElementById('aiModal'); if(m3) aiModal = new bootstrap.Modal(m3); // Init Modal AI
+            var m3 = document.getElementById('aiModal'); if(m3) aiModal = new bootstrap.Modal(m3); // Init AI
 
             initData();
         });
@@ -254,7 +254,7 @@
             loadDocs(1, false);
         }
 
-        // --- RENDER TABLE (THÊM CỘT AI) ---
+        // --- RENDER TABLE (FIX LỖI PHÂN QUYỀN + AI) ---
         function renderTable(docs) {
             const tbody = document.getElementById('docTable');
             const noData = document.getElementById('noData');
@@ -287,30 +287,40 @@
 
                     const downBtn = `<button class="btn btn-sm btn-outline-primary" onclick="downloadFile('${doc.id}')" title="Tải xuống"><i class="bi bi-download"></i></button>`;
 
-                    // Logic Quyền Nút
+                    // --- LOGIC PHÂN QUYỀN MỚI (QUAN TRỌNG) ---
                     let isOwner = doc.createdBy && currentUserId && doc.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase();
-                    let canEdit = userRole === 'Admin' || isOwner;
-                    let canShare = userRole === 'Admin' || isOwner;
+                    let isAdmin = userRole === 'Admin';
+
+                    // So sánh ID phòng ban của User (lấy từ Token/Cache) với ID phòng của Văn bản
+                    // LƯU Ý: Phải có doc.departmentId từ API
+                    let isSameDept = false;
+                    if (userDeptId && doc.departmentId) {
+                        isSameDept = userDeptId.toString() === doc.departmentId.toString();
+                    }
+
+                    // Điều kiện "Được phép Sửa/Chia sẻ":
+                    // Phải là Admin HOẶC (Là chủ sở hữu VÀ Đang ở đúng phòng ban đó)
+                    let canEdit = isAdmin || (isOwner && isSameDept);
+                    let canShare = isAdmin || (isOwner && isSameDept);
+                    let canDelete = isAdmin; // Chỉ Admin mới được xóa
 
                     let editBtn = ``, delBtn = ``, shareBtn = ``;
 
                     if (canEdit) editBtn = `<button class="btn btn-sm btn-outline-warning" onclick="editDoc('${doc.id}', '${safeTitle}', '${safeDept}', '${doc.status}', '${fid}')" title="Sửa"><i class="bi bi-pencil"></i></button>`;
-                    if (userRole === 'Admin') delBtn = `<button class="btn btn-sm btn-outline-danger" onclick="deleteDoc('${doc.id}', '${safeTitle}')" title="Xóa"><i class="bi bi-trash"></i></button>`;
+                    if (canDelete) delBtn = `<button class="btn btn-sm btn-outline-danger" onclick="deleteDoc('${doc.id}', '${safeTitle}')" title="Xóa"><i class="bi bi-trash"></i></button>`;
+
                     if (canShare) {
                         const sharedIdsJson = JSON.stringify(doc.sharedDeptIds || []);
                         const safeJson = sharedIdsJson.replace(/"/g, "&quot;");
                         shareBtn = `<button class="btn btn-sm btn-outline-info" onclick="openShareModal('${doc.id}', '${safeTitle}', '${safeDept}', '${safeJson}')" title="Chia sẻ"><i class="bi bi-share"></i></button>`;
                     }
 
-                    // --- NÚT AI (LOGIC MỚI) ---
+                    // --- NÚT AI ---
                     let aiBadge = '';
                     if (doc.summary) {
-                        // Đã có kết quả -> Nút Xem
                         const safeSummary = encodeURIComponent(doc.summary);
                         aiBadge = `<button class="btn btn-sm btn-light border border-warning text-warning fw-bold shadow-sm" onclick="showAiResult('${safeTitle}', '${safeSummary}')" title="Xem tóm tắt"><i class="bi bi-stars"></i> Xem</button>`;
                     } else {
-                        // Chưa có -> Nút Phân tích
-                        // Có thể giới hạn quyền nếu muốn (VD: if(canEdit)...)
                         aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitle}')" title="Phân tích nội dung bằng AI"><i class="bi bi-cpu"></i> Analyze</button>`;
                     }
 
@@ -338,78 +348,31 @@
         }
 
         // --- LOGIC GỌI AI ---
-        // --- LOGIC GỌI AI (SUPER DEBUG MODE) ---
         async function analyzeDoc(id, title) {
-            console.log("--> [DEBUG] Bắt đầu hàm analyzeDoc");
-            console.log("--> [DEBUG] ID:", id);
-            console.log("--> [DEBUG] Title:", title);
-
             document.getElementById('aiDocTitle').innerText = title;
             document.getElementById('aiContent').innerHTML = `
-                <div class="text-center py-4">
-                    <div class="spinner-border text-warning mb-2" role="status"></div>
-                    <div class="text-muted">Đang kết nối tới AI Server...</div>
-                    <small class="text-muted fst-italic">(Vui lòng chờ, quá trình này có thể mất 10-20s)</small>
+                <div class="d-flex flex-column justify-content-center align-items-center h-100" style="min-height: 200px;">
+                    <div class="spinner-border text-warning mb-3" style="width: 3rem; height: 3rem;" role="status"></div>
+                    <h6 class="text-dark fw-bold">Đang phân tích...</h6>
+                    <p class="text-muted small mb-0">AI đang đọc và tóm tắt nội dung văn bản.</p>
                 </div>`;
-
-            if (aiModal) {
-                console.log("--> [DEBUG] Đang mở Modal...");
-                aiModal.show();
-            } else {
-                console.error("--> [ERROR] Biến aiModal chưa được khởi tạo!");
-                alert("Lỗi giao diện: Không tìm thấy Modal AI.");
-                return;
-            }
-
+            aiModal.show();
             try {
-                const url = `/api/Documents/${id}/analyze`;
-                console.log("--> [DEBUG] Đang gọi API:", url);
-
-                const res = await fetch(url, {
+                const res = await fetch(`/api/Documents/${id}/analyze`, {
                     method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json' // Thêm cái này cho chắc chắn
-                    }
+                    headers: { 'Authorization': `Bearer ${token}` }
                 });
 
-                console.log("--> [DEBUG] API Status Code:", res.status);
-
                 if (res.ok) {
-                    console.log("--> [DEBUG] API trả về OK. Đang đọc JSON...");
                     const data = await res.json();
-                    console.log("--> [DEBUG] Dữ liệu nhận được:", data);
-
-                    const summaryContent = data.summary || data.Summary; // Check cả hoa thường
-
-                    if (!summaryContent) {
-                        console.warn("--> [WARNING] Server trả về OK nhưng field summary bị rỗng!");
-                        document.getElementById('aiContent').innerHTML = `<span class="text-warning">AI không trả về nội dung nào.</span>`;
-                        return;
-                    }
-
-                    // Format lại text (xuống dòng)
-                    const formatted = summaryContent.replace(/\n/g, '<br>');
+                    const formatted = data.summary.replace(/\n/g, '<br>');
                     document.getElementById('aiContent').innerHTML = formatted;
-
-                    console.log("--> [DEBUG] Đã hiển thị kết quả lên Modal.");
-
-                    // Reload lại bảng
                     loadDocs(currentPage, false);
                 } else {
-                    const errorText = await res.text();
-                    console.error("--> [ERROR] API trả về lỗi:", errorText);
-                    document.getElementById('aiContent').innerHTML = `<div class="alert alert-danger">
-                        <strong>Lỗi Server (${res.status}):</strong><br>
-                        ${errorText}
-                    </div>`;
+                    document.getElementById('aiContent').innerHTML = `<span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle"></i> Lỗi: ${await res.text()}</span>`;
                 }
             } catch (e) {
-                console.error("--> [EXCEPTION] Lỗi Javascript:", e);
-                document.getElementById('aiContent').innerHTML = `<div class="alert alert-danger">
-                    <strong>Lỗi Client:</strong><br>
-                    ${e.message}
-                </div>`;
+                document.getElementById('aiContent').innerHTML = `<span class="text-danger">Lỗi kết nối server AI.</span>`;
             }
         }
 
@@ -484,7 +447,7 @@
             const fromDate = document.getElementById('filterFromDate').value;
             const toDate = document.getElementById('filterToDate').value;
             let url = `/api/Documents?pageIndex=${currentPage}&pageSize=${pageSize}&search=${encodeURIComponent(search)}`;
-            if (folderId) url += `&folderId=${folderId}`; if (fromDate) url += `&fromDate=${fromDate}`; if (toDate) url += `&toDate=${toDate}`;
+            if (folderId) url += `&folderId=${folderId}`; if (fromDate) url += `&fromDate=${fromDate}T00:00:00`; if (toDate) url += `&toDate=${toDate}T23:59:59`;
 
             try {
                 const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
@@ -532,16 +495,29 @@
             const url = isUpdate ? `/api/Documents/${id}` : '/api/Documents'; const method = isUpdate ? 'PUT' : 'POST';
             try {
                 let body;
-                const dept = document.getElementById('docDept').value; const folder = document.getElementById('docFolder').value;
-                if (!dept && userRole === 'Admin') throw new Error("Missing department");
+                let deptValue = document.getElementById('docDept').value;
+                const folderValue = document.getElementById('docFolder').value;
+
+                if (userRole !== 'Admin' && !deptValue) {
+                    if (userDeptId && allDeptsCache.length > 0) {
+                        const myDept = allDeptsCache.find(d => (d.id || d.Id).toString() === userDeptId.toString());
+                        if (myDept) deptValue = myDept.name || myDept.Name;
+                    }
+                }
+                if (!deptValue && userRole === 'Admin') throw new Error("Missing department");
+
                 if(isUpdate) {
                     const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
-                    body = JSON.stringify({ id: id, title: document.getElementById('docTitle').value, department: dept, status: document.getElementById('docStatus').value, folderId: folder ? parseInt(folder) : null });
+                    body = JSON.stringify({ id: id, title: document.getElementById('docTitle').value, department: deptValue, status: document.getElementById('docStatus').value, folderId: folderValue ? parseInt(folderValue) : null });
                     const res = await fetch(url, { method, headers, body });
                     if(res.ok) { Swal.fire('Thành công', '', 'success'); uploadModal.hide(); loadDocs(1); } else Swal.fire('Lỗi', await res.text(), 'error');
                 } else {
                     const fd = new FormData();
-                    fd.append('Title', document.getElementById('docTitle').value); fd.append('Department', dept); fd.append('Status', document.getElementById('docStatus').value); fd.append('File', document.getElementById('docFile').files[0]); if (folder) fd.append('FolderId', folder);
+                    fd.append('Title', document.getElementById('docTitle').value);
+                    fd.append('Department', deptValue);
+                    fd.append('Status', document.getElementById('docStatus').value);
+                    fd.append('File', document.getElementById('docFile').files[0]);
+                    if (folderValue) fd.append('FolderId', folderValue);
                     const res = await fetch(url, { method, headers: { 'Authorization': `Bearer ${token}` }, body: fd });
                     if(res.ok) { Swal.fire('Thành công', '', 'success'); uploadModal.hide(); loadDocs(1); } else Swal.fire('Lỗi', await res.text(), 'error');
                 }
@@ -553,22 +529,32 @@
         }
 
         function editDoc(id, title, dept, status, folderId) {
-            resetForm(); document.getElementById('docId').value = id; document.getElementById('docTitle').value = title; document.getElementById('docStatus').value = status; document.getElementById('docDept').value = dept; if (folderId) document.getElementById('docFolder').value = folderId; document.getElementById('docFolder').disabled = false; const deptMsg = document.getElementById('deptAutoMsg'); if(userRole === 'Admin') { document.getElementById('docDept').disabled = false; deptMsg.innerText = '(Admin)'; } else { document.getElementById('docDept').disabled = true; deptMsg.innerText = '(Auto)'; } document.getElementById('modalTitle').innerText = 'Cập nhật'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.add('d-none'); document.getElementById('docFile').removeAttribute('required'); uploadModal.show();
+            resetForm(); document.getElementById('docId').value = id; document.getElementById('docTitle').value = title; document.getElementById('docStatus').value = status; document.getElementById('docDept').value = dept; if (folderId) document.getElementById('docFolder').value = folderId; document.getElementById('docFolder').disabled = false; const deptMsg = document.getElementById('deptAutoMsg'); if(userRole === 'Admin') { document.getElementById('docDept').disabled = false; deptMsg.innerText = '(Admin được sửa)'; } else { document.getElementById('docDept').disabled = true; deptMsg.innerText = '(Không được đổi)'; } document.getElementById('modalTitle').innerText = 'Cập nhật'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.add('d-none'); document.getElementById('docFile').removeAttribute('required'); uploadModal.show();
         }
         function openUploadModal() { resetForm(); uploadModal.show(); }
         function resetForm() {
             document.getElementById('uploadForm').reset();
             document.getElementById('docId').value = "0";
+            const deptSelect = document.getElementById('docDept');
             const deptMsg = document.getElementById('deptAutoMsg');
-            if (userRole === 'Admin') { document.getElementById('docDept').disabled = false; deptMsg.innerText = '(Admin)'; }
-            else { document.getElementById('docDept').disabled = true; deptMsg.innerText = '(Auto)'; }
+            if (userRole === 'Admin') { deptSelect.disabled = false; deptSelect.value = ""; deptMsg.innerText = '(Admin chọn)'; deptMsg.className = 'text-success fst-italic'; }
+            else {
+                deptSelect.disabled = true;
+                if(allDeptsCache.length > 0 && userDeptId) {
+                     const myDept = allDeptsCache.find(d => (d.id||d.Id).toString() === userDeptId.toString());
+                     if(myDept) deptSelect.value = myDept.name || myDept.Name;
+                }
+                deptMsg.innerText = '(Tự động theo TK)'; deptMsg.className = 'text-muted fst-italic';
+            }
             document.getElementById('docFolder').disabled = false;
             document.getElementById('modalTitle').innerText = 'Thêm mới';
             document.getElementById('btnSubmit').innerText = 'Lưu';
             document.getElementById('fileUploadArea').classList.remove('d-none');
             document.getElementById('docFile').setAttribute('required', '');
+            document.getElementById('editFileMessage').classList.add('d-none');
         }
+
         async function loadFolders() { const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { const folders = await res.json(); const f1 = document.getElementById('filterFolder'); const f2 = document.getElementById('docFolder'); f1.innerHTML='<option value="">-- Tất cả --</option>'; f2.innerHTML='<option value="">-- Chưa phân loại --</option>'; folders.forEach(f => { f1.add(new Option(f.name, f.id)); f2.add(new Option(f.name, f.id)); }); } }
-        async function loadDepartments() { const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { allDeptsCache = await res.json(); const sel = document.getElementById('docDept'); sel.innerHTML='<option value="">-- Chọn --</option>'; allDeptsCache.forEach(d => sel.add(new Option(d.name, d.name))); } }
+        async function loadDepartments() { const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { allDeptsCache = await res.json(); const sel = document.getElementById('docDept'); sel.innerHTML='<option value="">-- Chọn --</option>'; allDeptsCache.forEach(d => { const opt = new Option(d.name || d.Name, d.name || d.Name); if (userDeptId && (d.id||d.Id).toString() === userDeptId.toString()) { opt.selected = true; } sel.add(opt); }); } }
     </script>
 }
