@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -27,29 +26,43 @@ namespace DocSecureV2.API.Controllers
             _hasher = hasher;
         }
 
-        // GET: api/users?search=...&deptId=...
+        // GET: api/users?page=1&pageSize=10&search=...&deptId=...
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] string? search, [FromQuery] int? deptId)
+        public async Task<IActionResult> GetAll(
+            [FromQuery] string? search,
+            [FromQuery] int? deptId,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10)
         {
+            // 1. Kiểm tra tham số
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 10;
+
             var query = _context.Users
                 .Include(u => u.Department)
                 .AsQueryable();
 
-            // 1. Tìm kiếm theo Tên hoặc Email
+            // 2. Tìm kiếm (Tên hoặc Email)
             if (!string.IsNullOrEmpty(search))
             {
-                string s = search.ToLower();
+                string s = search.ToLower().Trim();
                 query = query.Where(u => u.FullName.ToLower().Contains(s) || u.Email.ToLower().Contains(s));
             }
 
-            // 2. Lọc theo Phòng ban
+            // 3. Lọc theo Phòng ban
             if (deptId.HasValue && deptId.Value > 0)
             {
                 query = query.Where(u => u.DepartmentId == deptId.Value);
             }
 
+            // 4. Đếm tổng số bản ghi
+            int totalRecords = await query.CountAsync();
+
+            // 5. Lấy dữ liệu phân trang
             var users = await query
                 .OrderByDescending(u => u.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .Select(u => new
                 {
                     u.Id,
@@ -63,10 +76,24 @@ namespace DocSecureV2.API.Controllers
                 })
                 .ToListAsync();
 
-            return Ok(users);
+            // 6. Tính tổng số trang
+            int totalPages = (int)Math.Ceiling((double)totalRecords / pageSize);
+
+            // 7. Trả về kết quả
+            return Ok(new
+            {
+                Data = users,
+                Meta = new
+                {
+                    TotalRecords = totalRecords,
+                    TotalPages = totalPages,
+                    PageCurrent = page,
+                    PageSize = pageSize
+                }
+            });
         }
 
-        // ... (Giữ nguyên các hàm Create, Update, Toggle, ResetPassword không thay đổi)
+        // ... CÁC HÀM POST, PUT, DELETE GIỮ NGUYÊN ...
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateUserDto req)

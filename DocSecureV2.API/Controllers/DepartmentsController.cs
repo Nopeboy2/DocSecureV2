@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using System.Text;
 using System.Threading.Tasks;
+using System;
+using System.Linq;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -21,14 +23,47 @@ namespace DocSecureV2.API.Controllers
             _context = context;
         }
 
-        // GET: api/departments
+        // GET: api/departments?page=1&pageSize=10&search=keyword
         [HttpGet]
-        [AllowAnonymous] // <--- THÊM DÒNG NÀY (QUAN TRỌNG NHẤT)
-        // Dòng này cho phép trang Đăng ký (chưa login) vẫn tải được danh sách phòng ban
-        public async Task<IActionResult> GetAll()
+        [AllowAnonymous]
+        public async Task<IActionResult> GetAll([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
         {
-            var depts = await _context.Departments.ToListAsync();
-            return Ok(depts);
+            // 1. Kiểm tra tham số đầu vào
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 10; // Giới hạn max 100 để tránh tải quá nặng
+
+            var query = _context.Departments.AsQueryable();
+
+            // 2. Logic TÌM KIẾM (Search)
+            if (!string.IsNullOrEmpty(search))
+            {
+                search = search.ToLower().Trim();
+                query = query.Where(d => d.Name.ToLower().Contains(search)
+                                      || d.Code.ToLower().Contains(search));
+            }
+
+            // 3. Đếm tổng số bản ghi (Quan trọng để tính TotalPages)
+            int totalRecords = await query.CountAsync();
+
+            // 4. Truy vấn dữ liệu phân trang
+            var data = await query
+                .OrderByDescending(d => d.Id) // Sắp xếp mới nhất lên đầu
+                .Skip((page - 1) * pageSize)  // Bỏ qua các bản ghi trang trước
+                .Take(pageSize)               // Lấy số lượng bản ghi của trang hiện tại
+                .ToListAsync();
+
+            // 5. Tính tổng số trang
+            int totalPages = (int)Math.Ceiling((double)totalRecords / pageSize);
+
+            // 6. Trả về kết quả chuẩn
+            return Ok(new
+            {
+                Data = data,                // Danh sách phòng ban
+                TotalRecords = totalRecords, // Tổng số dòng tìm thấy
+                TotalPages = totalPages,     // Tổng số trang
+                PageCurrent = page,          // Trang hiện tại
+                PageSize = pageSize          // Kích thước trang
+            });
         }
 
         // POST: api/departments (Thêm mới)
@@ -39,23 +74,20 @@ namespace DocSecureV2.API.Controllers
             if (string.IsNullOrWhiteSpace(dept.Name))
                 return BadRequest("Tên phòng ban không được để trống.");
 
-            // Kiểm tra trùng tên
             if (await _context.Departments.AnyAsync(d => d.Name == dept.Name))
                 return BadRequest("Tên phòng ban đã tồn tại.");
 
-            // --- LOGIC TỰ ĐỘNG SINH MÃ (FIX LỖI DUPLICATE KEY) ---
+            // --- LOGIC TỰ ĐỘNG SINH MÃ ---
             if (string.IsNullOrEmpty(dept.Code))
             {
-                // Chuyển tên thành mã: "Phòng Kế Toán" -> "PHONG_KE_TOAN"
                 dept.Code = GenerateSlug(dept.Name);
             }
 
-            // Kiểm tra nếu Mã vừa sinh đã tồn tại thì thêm số ngẫu nhiên để tránh trùng
+            // Xử lý trùng mã (thêm suffix số ngẫu nhiên)
             while (await _context.Departments.AnyAsync(d => d.Code == dept.Code))
             {
                 dept.Code += "_" + new Random().Next(10, 99);
             }
-            // ----------------------------------------------------
 
             _context.Departments.Add(dept);
             await _context.SaveChangesAsync();
@@ -73,10 +105,13 @@ namespace DocSecureV2.API.Controllers
             var existing = await _context.Departments.FindAsync(id);
             if (existing == null) return NotFound("Phòng ban không tồn tại.");
 
+            // Kiểm tra trùng tên (nếu tên thay đổi)
+            if (existing.Name != dept.Name && await _context.Departments.AnyAsync(d => d.Name == dept.Name))
+                return BadRequest("Tên phòng ban đã tồn tại.");
+
             existing.Name = dept.Name;
             existing.Description = dept.Description;
-
-            // Lưu ý: Không cập nhật Code ở đây để giữ ổn định hệ thống
+            // Không cập nhật Code để giữ ổn định hệ thống
 
             await _context.SaveChangesAsync();
             return Ok(new { Message = "Cập nhật thành công" });
@@ -108,12 +143,10 @@ namespace DocSecureV2.API.Controllers
         {
             if (string.IsNullOrEmpty(phrase)) return "DEPT_" + Guid.NewGuid().ToString().Substring(0, 4);
 
-            string str = phrase.RemoveDiacritics().ToUpper(); // Bỏ dấu tiếng Việt & Viết hoa
-            // Thay khoảng trắng và ký tự lạ bằng gạch dưới
+            string str = phrase.RemoveDiacritics().ToUpper();
             str = Regex.Replace(str, @"[^A-Z0-9\s-]", "");
             str = Regex.Replace(str, @"\s+", "_").Trim();
 
-            // Cắt ngắn nếu quá dài (DB giới hạn 20 ký tự)
             if (str.Length > 15) str = str.Substring(0, 15);
 
             return str;

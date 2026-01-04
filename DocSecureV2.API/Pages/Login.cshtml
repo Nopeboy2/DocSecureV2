@@ -211,36 +211,50 @@
                     body: JSON.stringify({ email, password })
                 });
 
+                // Xử lý khi đăng nhập thất bại (res.ok = false)
+                if (!res.ok) {
+                    let errorMessage = "Sai tài khoản hoặc mật khẩu"; // Thông báo mặc định
+                    try {
+                        // Cố gắng đọc lỗi chi tiết từ server nếu có
+                        const errorData = await res.text(); // Dùng text() an toàn hơn json() khi lỗi
+                        // Nếu server trả về JSON, parse nó
+                        if (errorData.startsWith('{')) {
+                             const jsonError = JSON.parse(errorData);
+                             errorMessage = jsonError.title || jsonError.message || jsonError || errorMessage;
+                        } else if (errorData) {
+                             errorMessage = errorData;
+                        }
+                    } catch (e) { /* Bỏ qua nếu không đọc được body */ }
+
+                    showError(errorMessage);
+                    return; // Dừng lại ở đây
+                }
+
+                // Xử lý khi thành công (res.ok = true)
                 const data = await res.json();
 
-                if (res.ok) {
-                    if (data.require2FA) {
-                        // === CHUYỂN SANG BƯỚC 2: 2FA ===
-                        tempToken = data.tempToken;
-                        document.getElementById('maskedEmail').innerText = email; // Hiển thị email để user check
-
-                        // Chuyển giao diện
-                        document.getElementById('loginForm').classList.add('d-none');
-                        document.getElementById('twoFaForm').classList.remove('d-none');
-                        document.getElementById('loginSubtitle').innerText = "Xác thực hai lớp (2FA)";
-
-                        // Focus vào ô nhập PIN ngay
-                        document.getElementById('pinCode').focus();
-
-                        // Bắt đầu đếm ngược gửi lại
-                        startTimer(60);
-                    } else {
-                        // Trường hợp không cần 2FA (nếu có logic này sau này)
-                        finishLogin(data.token);
-                    }
+                if (data.require2FA) {
+                    // === CHUYỂN SANG BƯỚC 2: 2FA ===
+                    tempToken = data.tempToken;
+                    document.getElementById('maskedEmail').innerText = email;
+                    document.getElementById('loginForm').classList.add('d-none');
+                    document.getElementById('twoFaForm').classList.remove('d-none');
+                    document.getElementById('loginSubtitle').innerText = "Xác thực hai lớp (2FA)";
+                    document.getElementById('pinCode').focus();
+                    startTimer(60);
                 } else {
-                    showError(data.title || data || "Sai tài khoản hoặc mật khẩu");
+                    finishLogin(data.token);
                 }
+
             } catch (err) {
                 console.error(err);
-                showError("Lỗi kết nối đến máy chủ.");
+                // Chỉ hiện "Lỗi kết nối" khi thực sự không gọi được API (mất mạng, server down)
+                showError("Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.");
             } finally {
-                btn.disabled = false; txt.innerText = 'Tiếp tục'; spin.classList.add('d-none');
+                // Reset trạng thái nút (nếu chưa chuyển trang)
+                if(!document.getElementById('loginForm').classList.contains('d-none')) {
+                     btn.disabled = false; txt.innerText = 'Tiếp tục'; spin.classList.add('d-none');
+                }
             }
         });
 

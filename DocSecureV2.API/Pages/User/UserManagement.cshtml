@@ -4,21 +4,20 @@
     ViewData["Title"] = "Quản lý nhân viên";
 }
 
-<!-- Thư viện SweetAlert2 cho Popup đẹp -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<!-- 1. THANH CÔNG CỤ & TÌM KIẾM -->
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-3">
         <div class="row g-3 align-items-center">
             <div class="col-md-4">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="searchKeyword" class="form-control border-start-0" placeholder="Tìm theo tên hoặc email..." onkeyup="handleSearch()">
+                    <input type="text" id="searchKeyword" class="form-control border-start-0"
+                           placeholder="Tìm theo tên hoặc email..." onkeyup="handleSearch()">
                 </div>
             </div>
             <div class="col-md-3">
-                <select id="filterDept" class="form-select" onchange="loadUsers()">
+                <select id="filterDept" class="form-select" onchange="loadUsers(1)">
                     <option value="">-- Tất cả phòng ban --</option>
                 </select>
             </div>
@@ -31,11 +30,12 @@
     </div>
 </div>
 
-<!-- 2. DANH SÁCH NHÂN VIÊN -->
 <div class="card p-3 shadow-sm border-0">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="text-primary mb-0"><i class="bi bi-people-fill"></i> Danh sách nhân sự</h5>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadUsers()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadUsers(currentPage)">
+            <i class="bi bi-arrow-clockwise"></i> Tải lại
+        </button>
     </div>
 
     <div class="table-responsive">
@@ -51,14 +51,39 @@
             </thead>
             <tbody id="userTable"></tbody>
         </table>
+
+        <div id="loadingSpinner" class="text-center py-5 d-none">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+
         <div id="noData" class="text-center py-5 d-none">
             <i class="bi bi-person-x text-muted" style="font-size: 3rem;"></i>
             <p class="text-muted mt-2">Không tìm thấy nhân viên nào.</p>
         </div>
     </div>
+
+    <div id="paginationArea" class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top d-none">
+        <div class="d-flex align-items-center gap-2">
+            <label class="text-muted small mb-0">Hiển thị:</label>
+            <select id="pageSize" class="form-select form-select-sm border-secondary shadow-none"
+                    style="width: 75px;" onchange="loadUsers(1)">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+            </select>
+            <span class="text-muted small ms-2">
+                Tổng: <span class="fw-bold text-primary" id="lblTotalRecords">0</span> nhân viên
+            </span>
+        </div>
+
+        <nav>
+            <ul class="pagination pagination-sm mb-0" id="paginationUl"></ul>
+        </nav>
+    </div>
 </div>
 
-<!-- 3. MODAL THÊM / SỬA USER -->
 <div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
@@ -74,7 +99,6 @@
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">Họ và tên <span class="text-danger">*</span></label>
                             <input type="text" id="fullName" class="form-control" required>
-                            <!-- Div hiển thị lỗi validation -->
                             <div class="invalid-feedback">Vui lòng nhập họ và tên.</div>
                         </div>
 
@@ -135,6 +159,7 @@
         if (!token) window.location.href = '/Login';
 
         let userModal, searchTimeout = null;
+        let currentPage = 1; // Biến theo dõi trang hiện tại
 
         document.addEventListener('DOMContentLoaded', function() {
             initPage();
@@ -160,121 +185,107 @@
             } catch(e) { window.location.href = '/Login'; }
 
             loadDepartments();
-            loadUsers();
+            loadUsers(1); // Load trang đầu tiên
         }
 
-        // --- VALIDATION LOGIC ---
-        function validateForm() {
-            let isValid = true;
-            const form = document.getElementById('userForm');
+        // --- LOAD DATA (SERVER-SIDE PAGINATION) ---
+        async function loadUsers(page) {
+            if(page) currentPage = page;
+            const search = document.getElementById('searchKeyword').value;
+            const deptId = document.getElementById('filterDept').value;
+            const pageSize = document.getElementById('pageSize').value;
 
-            // Xóa trạng thái lỗi cũ
-            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+            // UI UX
+            document.getElementById('userTable').innerHTML = '';
+            document.getElementById('loadingSpinner').classList.remove('d-none');
+            document.getElementById('noData').classList.add('d-none');
 
-            // 1. Tên
-            const fullName = document.getElementById('fullName');
-            if (!fullName.value.trim()) {
-                fullName.classList.add('is-invalid');
-                isValid = false;
-            }
-
-            // 2. Email (Fix lỗi Razor @@)
-            const email = document.getElementById('email');
-            if (!email.value.trim() || !email.value.includes('@@')) { // <--- Đã sửa thành @@
-                email.classList.add('is-invalid');
-                document.getElementById('err_email').innerText = "Email không đúng định dạng.";
-                isValid = false;
-            }
-
-            // 3. Phòng ban
-            const dept = document.getElementById('departmentId');
-            if (!dept.value) {
-                dept.classList.add('is-invalid');
-                isValid = false;
-            }
-
-            // 4. Mật khẩu (Chỉ check khi thêm mới)
-            const isUpdate = document.getElementById('userId').value !== "0";
-            if (!isUpdate) {
-                const pass = document.getElementById('password');
-                if (!pass.value.trim() || pass.value.length < 6) {
-                    pass.classList.add('is-invalid');
-                    isValid = false;
-                }
-            }
-
-            return isValid;
-        }
-
-        // --- SUBMIT ---
-        async function submitForm() {
-            if (!validateForm()) return; // Dừng nếu validate thất bại
-
-            const btn = document.getElementById('btnSubmit');
-            const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...';
-
-            const id = document.getElementById('userId').value;
-            const isUpdate = id !== "0";
-
-            const payload = {
-                fullName: document.getElementById('fullName').value,
-                email: document.getElementById('email').value,
-                departmentId: parseInt(document.getElementById('departmentId').value),
-                role: document.getElementById('role').value
-            };
-
-            if(!isUpdate) payload.password = document.getElementById('password').value;
-            else payload.id = id;
-
-            const url = isUpdate ? `/api/Users/${id}` : '/api/Users';
-            const method = isUpdate ? 'PUT' : 'POST';
+            // Build URL
+            let url = `/api/Users?page=${currentPage}&pageSize=${pageSize}&search=${encodeURIComponent(search)}`;
+            if(deptId) url += `&deptId=${deptId}`;
 
             try {
-                const res = await fetch(url, {
-                    method: method,
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
 
                 if(res.ok) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: 'Thành công!',
-                        text: isUpdate ? "Đã cập nhật thông tin." : "Đã tạo tài khoản mới.",
-                        timer: 1500,
-                        showConfirmButton: false
-                    });
-                    userModal.hide();
-                    loadUsers();
-                } else {
-                    const errorText = await res.text();
+                    const responseJson = await res.json();
 
-                    // Nếu server trả về lỗi trùng Email, hiển thị dưới ô input
-                    if (errorText.toLowerCase().includes("email")) {
-                        const emailInput = document.getElementById('email');
-                        emailInput.classList.add('is-invalid');
-                        document.getElementById('err_email').innerText = errorText.replace(/['"]+/g, '');
+                    let users = [];
+                    let totalRecords = 0;
+                    let totalPages = 0;
+
+                    // Support cả 2 format (Mảng cũ & Object mới) để không lỗi khi chưa update backend
+                    if (Array.isArray(responseJson)) {
+                        users = responseJson;
+                        totalRecords = users.length;
+                        document.getElementById('paginationArea').classList.add('d-none');
                     } else {
-                        Swal.fire({ icon: 'error', title: 'Lỗi', text: errorText });
+                        users = responseJson.data || [];
+                        const meta = responseJson.meta || responseJson;
+                        totalRecords = meta.totalRecords || meta.totalCount || 0;
+                        totalPages = meta.totalPages || 0;
+
+                        renderPagination(totalRecords, totalPages);
                     }
+
+                    renderTable(users);
+                } else {
+                    if(res.status === 401) window.location.href = '/Login';
                 }
             } catch(e) {
-                Swal.fire({ icon: 'error', title: 'Lỗi hệ thống', text: 'Không thể kết nối server.' });
-            }
-            finally {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
+                console.error(e);
+            } finally {
+                document.getElementById('loadingSpinner').classList.add('d-none');
             }
         }
 
-        // --- CÁC HÀM KHÁC ---
-        function escapeHtml(text) {
-            if (!text) return "";
-            return text.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+        // --- RENDER PAGINATION ---
+        function renderPagination(totalRecords, totalPages) {
+            const area = document.getElementById('paginationArea');
+            const ul = document.getElementById('paginationUl');
+
+            if (totalRecords === 0) {
+                area.classList.add('d-none');
+                return;
+            }
+
+            area.classList.remove('d-none');
+            document.getElementById('lblTotalRecords').innerText = totalRecords;
+            ul.innerHTML = '';
+
+            if (totalPages <= 1) return;
+
+            // Prev
+            ul.innerHTML += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                <button class="page-link" onclick="loadUsers(${currentPage - 1})">&laquo;</button>
+            </li>`;
+
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(totalPages, currentPage + 2);
+
+            if (startPage > 1) {
+                ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadUsers(1)">1</button></li>`;
+                if (startPage > 2) ul.innerHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                ul.innerHTML += `<li class="page-item ${i === currentPage ? 'active' : ''}">
+                    <button class="page-link" onclick="loadUsers(${i})">${i}</button>
+                </li>`;
+            }
+
+            if (endPage < totalPages) {
+                if (endPage < totalPages - 1) ul.innerHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+                ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadUsers(${totalPages})">${totalPages}</button></li>`;
+            }
+
+            // Next
+            ul.innerHTML += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+                <button class="page-link" onclick="loadUsers(${currentPage + 1})">&raquo;</button>
+            </li>`;
         }
 
+        // --- RENDER TABLE ---
         function renderTable(users) {
             const tbody = document.getElementById('userTable');
             const noData = document.getElementById('noData');
@@ -300,6 +311,7 @@
                     const rowClass = isActive ? '' : 'table-light text-muted';
                     const toggleIcon = isActive ? 'bi-lock-fill' : 'bi-unlock-fill';
                     const toggleClass = isActive ? 'btn-outline-danger' : 'btn-outline-success';
+                    const toggleTitle = isActive ? 'Khóa tài khoản' : 'Mở khóa';
 
                     tbody.innerHTML += `
                         <tr class="${rowClass}">
@@ -307,73 +319,128 @@
                                 <div class="fw-bold text-dark">${u.fullName}</div>
                                 <div class="small text-muted">${u.email}</div>
                             </td>
-                            <td>${u.departmentName}</td>
+                            <td>${u.departmentName || 'Chưa phân loại'}</td>
                             <td>${roleBadge}</td>
                             <td>${statusBadge}</td>
                             <td class="text-end">
-                                <button class="btn btn-sm btn-outline-primary" onclick="editUser('${u.id}', '${safeName}', '${safeEmail}', '${u.departmentId}', '${u.role}')"><i class="bi bi-pencil"></i></button>
-                                <button class="btn btn-sm ${toggleClass}" onclick="confirmToggleStatus('${u.id}')"><i class="bi ${toggleIcon}"></i></button>
+                                <button class="btn btn-sm btn-outline-primary" onclick="editUser('${u.id}', '${safeName}', '${safeEmail}', '${u.departmentId}', '${u.role}')" title="Sửa thông tin"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm ${toggleClass}" onclick="confirmToggleStatus('${u.id}')" title="${toggleTitle}"><i class="bi ${toggleIcon}"></i></button>
                             </td>
                         </tr>`;
                 });
             }
         }
 
-        async function loadUsers() {
-            const search = document.getElementById('searchKeyword').value;
-            const deptId = document.getElementById('filterDept').value;
-            let url = `/api/Users?search=${encodeURIComponent(search)}`;
-            if(deptId) url += `&deptId=${deptId}`;
-
-            try {
-                const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
-                if(res.ok) {
-                    const users = await res.json();
-                    renderTable(users);
-                }
-            } catch(e) {}
-        }
-
+        // --- CÁC HÀM KHÁC (Validate, Submit, ResetPass...) ---
         function handleSearch() {
             clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(loadUsers, 500);
+            searchTimeout = setTimeout(() => { loadUsers(1); }, 500); // Reset về trang 1 khi search
         }
 
         async function loadDepartments() {
             try {
-                const res = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                // Tải full departments cho dropdown
+                const res = await fetch('/api/Departments?page=1&pageSize=1000', { headers: { 'Authorization': `Bearer ${token}` } });
                 if(res.ok) {
-                    const depts = await res.json();
+                    const responseJson = await res.json();
+                    const depts = responseJson.data || responseJson; // Handle cả format cũ và mới
+
                     const filterSel = document.getElementById('filterDept');
                     const modalSel = document.getElementById('departmentId');
+
                     filterSel.innerHTML = '<option value="">-- Tất cả phòng ban --</option>';
                     modalSel.innerHTML = '<option value="">-- Chọn --</option>';
-                    depts.forEach(d => {
-                        const name = d.name || d.Name;
-                        const id = d.id || d.Id;
-                        const opt1 = document.createElement('option'); opt1.value = id; opt1.text = name; filterSel.appendChild(opt1);
-                        const opt2 = document.createElement('option'); opt2.value = id; opt2.text = name; modalSel.appendChild(opt2);
-                    });
+
+                    if (Array.isArray(depts)) {
+                        depts.forEach(d => {
+                            const name = d.name || d.Name;
+                            const id = d.id || d.Id;
+                            const opt1 = document.createElement('option'); opt1.value = id; opt1.text = name; filterSel.appendChild(opt1);
+                            const opt2 = document.createElement('option'); opt2.value = id; opt2.text = name; modalSel.appendChild(opt2);
+                        });
+                    }
                 }
             } catch(e) {}
         }
 
+        function validateForm() {
+            let isValid = true;
+            const form = document.getElementById('userForm');
+            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+            const fullName = document.getElementById('fullName');
+            if (!fullName.value.trim()) { fullName.classList.add('is-invalid'); isValid = false; }
+
+            const email = document.getElementById('email');
+            if (!email.value.trim() || !email.value.includes('@@')) { // Fix cú pháp Razor @@
+                email.classList.add('is-invalid');
+                document.getElementById('err_email').innerText = "Email không đúng định dạng.";
+                isValid = false;
+            }
+
+            const dept = document.getElementById('departmentId');
+            if (!dept.value) { dept.classList.add('is-invalid'); isValid = false; }
+
+            const isUpdate = document.getElementById('userId').value !== "0";
+            if (!isUpdate) {
+                const pass = document.getElementById('password');
+                if (!pass.value.trim() || pass.value.length < 6) { pass.classList.add('is-invalid'); isValid = false; }
+            }
+            return isValid;
+        }
+
+        async function submitForm() {
+            if (!validateForm()) return;
+            const btn = document.getElementById('btnSubmit');
+            const originalText = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...';
+
+            const id = document.getElementById('userId').value;
+            const isUpdate = id !== "0";
+
+            const payload = {
+                fullName: document.getElementById('fullName').value,
+                email: document.getElementById('email').value,
+                departmentId: parseInt(document.getElementById('departmentId').value),
+                role: document.getElementById('role').value
+            };
+            if(!isUpdate) payload.password = document.getElementById('password').value;
+            else payload.id = id;
+
+            const url = isUpdate ? `/api/Users/${id}` : '/api/Users';
+            const method = isUpdate ? 'PUT' : 'POST';
+
+            try {
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if(res.ok) {
+                    Swal.fire({ icon: 'success', title: 'Thành công!', text: isUpdate ? "Đã cập nhật thông tin." : "Đã tạo tài khoản mới.", timer: 1500, showConfirmButton: false });
+                    userModal.hide();
+                    loadUsers(currentPage); // Giữ trang hiện tại nếu sửa, load lại nếu thêm mới thì nên load trang 1 nhưng để currentPage cũng ok
+                } else {
+                    const errorText = await res.text();
+                    if (errorText.toLowerCase().includes("email")) {
+                        document.getElementById('email').classList.add('is-invalid');
+                        document.getElementById('err_email').innerText = errorText.replace(/['"]+/g, '');
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Lỗi', text: errorText });
+                    }
+                }
+            } catch(e) { Swal.fire({ icon: 'error', title: 'Lỗi hệ thống', text: 'Không thể kết nối server.' }); }
+            finally { btn.disabled = false; btn.innerHTML = originalText; }
+        }
+
         function confirmToggleStatus(id) {
-            Swal.fire({
-                title: 'Xác nhận?',
-                text: "Thay đổi trạng thái hoạt động của tài khoản?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Đồng ý',
-                cancelButtonText: 'Hủy'
-            }).then(async (result) => {
+            Swal.fire({ title: 'Xác nhận?', text: "Thay đổi trạng thái hoạt động của tài khoản?", icon: 'warning', showCancelButton: true, confirmButtonText: 'Đồng ý', cancelButtonText: 'Hủy' }).then(async (result) => {
                 if (result.isConfirmed) {
                     try {
                         const res = await fetch(`/api/Users/toggle/${id}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-                        if(res.ok) {
-                            loadUsers();
-                            Swal.fire('Thành công!', 'Đã cập nhật trạng thái.', 'success');
-                        } else Swal.fire('Lỗi', await res.text(), 'error');
+                        if(res.ok) { loadUsers(currentPage); Swal.fire('Thành công!', 'Đã cập nhật trạng thái.', 'success'); }
+                        else Swal.fire('Lỗi', await res.text(), 'error');
                     } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
                 }
             });
@@ -383,60 +450,20 @@
             const id = document.getElementById('userId').value;
             const newPass = document.getElementById('newPassReset').value;
             if(!newPass) { Swal.fire('Lỗi', 'Vui lòng nhập mật khẩu mới', 'warning'); return; }
-
-            Swal.fire({
-                title: 'Đổi mật khẩu?',
-                text: "Hành động này không thể hoàn tác.",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Đổi ngay'
-            }).then(async (result) => {
+            Swal.fire({ title: 'Đổi mật khẩu?', text: "Hành động này không thể hoàn tác.", icon: 'warning', showCancelButton: true, confirmButtonText: 'Đổi ngay' }).then(async (result) => {
                 if (result.isConfirmed) {
                     try {
-                        const res = await fetch(`/api/Users/reset-password/${id}`, {
-                            method: 'POST',
-                            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ newPassword: newPass })
-                        });
-                        if(res.ok) {
-                            Swal.fire('Thành công!', 'Đã đổi mật khẩu.', 'success');
-                            document.getElementById('newPassReset').value='';
-                        } else Swal.fire('Lỗi', await res.text(), 'error');
+                        const res = await fetch(`/api/Users/reset-password/${id}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ newPassword: newPass }) });
+                        if(res.ok) { Swal.fire('Thành công!', 'Đã đổi mật khẩu.', 'success'); document.getElementById('newPassReset').value=''; }
+                        else Swal.fire('Lỗi', await res.text(), 'error');
                     } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
                 }
             });
         }
 
+        function escapeHtml(text) { if (!text) return ""; return text.replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
         function openCreateModal() { resetForm(); userModal.show(); }
-
-        function editUser(id, name, email, deptId, role) {
-            resetForm();
-            document.getElementById('userId').value = id;
-            document.getElementById('fullName').value = name;
-            document.getElementById('email').value = email;
-            document.getElementById('departmentId').value = deptId;
-            document.getElementById('role').value = role;
-
-            document.getElementById('email').disabled = true;
-            document.getElementById('passwordGroup').classList.add('d-none');
-            document.getElementById('resetPassPanel').classList.remove('d-none');
-
-            document.getElementById('modalTitle').innerText = '✏️ Chỉnh sửa thông tin';
-            document.getElementById('btnSubmit').innerText = 'Lưu thay đổi';
-
-            userModal.show();
-        }
-
-        function resetForm() {
-            document.getElementById('userForm').reset();
-            document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
-
-            document.getElementById('userId').value = "0";
-            document.getElementById('email').disabled = false;
-            document.getElementById('passwordGroup').classList.remove('d-none');
-            document.getElementById('resetPassPanel').classList.add('d-none');
-            document.getElementById('modalTitle').innerText = '➕ Thêm nhân viên mới';
-            document.getElementById('btnSubmit').innerText = 'Tạo tài khoản';
-        }
+        function editUser(id, name, email, deptId, role) { resetForm(); document.getElementById('userId').value = id; document.getElementById('fullName').value = name; document.getElementById('email').value = email; document.getElementById('departmentId').value = deptId; document.getElementById('role').value = role; document.getElementById('email').disabled = true; document.getElementById('passwordGroup').classList.add('d-none'); document.getElementById('resetPassPanel').classList.remove('d-none'); document.getElementById('modalTitle').innerText = '✏️ Chỉnh sửa thông tin'; document.getElementById('btnSubmit').innerText = 'Lưu thay đổi'; userModal.show(); }
+        function resetForm() { document.getElementById('userForm').reset(); document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid')); document.getElementById('userId').value = "0"; document.getElementById('email').disabled = false; document.getElementById('passwordGroup').classList.remove('d-none'); document.getElementById('resetPassPanel').classList.add('d-none'); document.getElementById('modalTitle').innerText = '➕ Thêm nhân viên mới'; document.getElementById('btnSubmit').innerText = 'Tạo tài khoản'; }
     </script>
 }

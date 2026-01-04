@@ -4,17 +4,16 @@
     ViewData["Title"] = "Quản lý phòng ban";
 }
 
-<!-- Thư viện SweetAlert2 -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<!-- 1. THANH CÔNG CỤ -->
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-3">
         <div class="row g-3 align-items-center">
             <div class="col-md-6">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="searchKeyword" class="form-control border-start-0" placeholder="Tìm kiếm tên phòng ban..." onkeyup="handleSearch()">
+                    <input type="text" id="searchKeyword" class="form-control border-start-0"
+                           placeholder="Tìm kiếm tên hoặc mã phòng ban..." onkeyup="handleSearch()">
                 </div>
             </div>
             <div class="col-md-6 text-end">
@@ -26,11 +25,12 @@
     </div>
 </div>
 
-<!-- 2. DANH SÁCH PHÒNG BAN -->
 <div class="card p-3 shadow-sm border-0">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="text-primary mb-0"><i class="bi bi-building"></i> Danh sách phòng ban</h5>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadDepts()"><i class="bi bi-arrow-clockwise"></i> Tải lại</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadDepts(currentPage)">
+            <i class="bi bi-arrow-clockwise"></i> Tải lại
+        </button>
     </div>
 
     <div class="table-responsive">
@@ -44,16 +44,45 @@
                     <th style="width: 15%" class="text-end">Hành động</th>
                 </tr>
             </thead>
-            <tbody id="deptTable"></tbody>
+            <tbody id="deptTable">
+            </tbody>
         </table>
+
+        <div id="loadingSpinner" class="text-center py-5 d-none">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+
         <div id="noData" class="text-center py-5 d-none">
             <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
             <p class="text-muted mt-2">Không tìm thấy dữ liệu.</p>
         </div>
     </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3 border-top pt-3" id="paginationContainer">
+        <div class="d-flex align-items-center gap-2">
+            <label class="text-muted small mb-0">Hiển thị:</label>
+            <select id="pageSize" class="form-select form-select-sm border-secondary shadow-none"
+                    style="width: 75px;" onchange="loadDepts(1)">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+            </select>
+            <span class="text-muted small ms-2">
+                Tổng: <span class="fw-bold text-dark" id="lblTotalRecords">0</span> bản ghi
+            </span>
+        </div>
+
+        <nav aria-label="Page navigation">
+            <ul class="pagination pagination-sm mb-0 justify-content-end" id="pagination">
+            </ul>
+        </nav>
+    </div>
 </div>
 
-<!-- 3. MODAL THÊM / SỬA -->
 <div class="modal fade" id="deptModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -87,123 +116,215 @@
 
 @section Scripts {
     <script>
+        // --- CẤU HÌNH & BIẾN TOÀN CỤC ---
         const token = localStorage.getItem('token');
         if (!token) window.location.href = '/Login';
 
         let deptModal;
-        let allDepts = []; // Cache dữ liệu để tìm kiếm Client-side
+        let currentPage = 1;
+        let searchTimeout = null; // Debounce timer
 
-        // Init
+        // --- KHỞI TẠO ---
         document.addEventListener('DOMContentLoaded', function() {
             var modalEl = document.getElementById('deptModal');
             if(modalEl) deptModal = new bootstrap.Modal(modalEl);
 
-            // Check Admin
+            checkAuth();
+            loadDepts(1); // Load trang đầu tiên
+        });
+
+        // Kiểm tra quyền Admin (Ẩn nút nếu không phải Admin)
+        function checkAuth() {
             try {
                 const p = JSON.parse(atob(token.split('.')[1]));
                 const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
                 if (role !== 'Admin') {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Từ chối truy cập',
-                        text: 'Chỉ Admin mới được truy cập trang này!',
-                        showConfirmButton: false,
-                        timer: 2000
-                    }).then(() => window.location.href = '/');
+                    const addBtn = document.querySelector('.btn-primary');
+                    if(addBtn) addBtn.style.display = 'none';
+                    // Lưu ý: Nút sửa/xóa được render động, sẽ ẩn trong hàm renderTable
                 }
             } catch(e) { window.location.href = '/Login'; }
-
-            loadDepts();
-        });
-
-        // --- VALIDATION ---
-        function validateForm() {
-            let isValid = true;
-            const form = document.getElementById('deptForm');
-            form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
-
-            const name = document.getElementById('deptName');
-            if (!name.value.trim()) {
-                name.classList.add('is-invalid');
-                isValid = false;
-            }
-            return isValid;
         }
 
-        // --- LOAD DATA ---
-        async function loadDepts() {
+        // --- 1. CORE: LOAD DATA TỪ API ---
+        async function loadDepts(page) {
+            currentPage = page;
+            const keyword = document.getElementById('searchKeyword').value;
+            // Lấy PageSize từ Dropdown
+            const pageSize = document.getElementById('pageSize').value;
+
+            // UI UX: Hiển thị loading
+            document.getElementById('deptTable').innerHTML = '';
+            document.getElementById('loadingSpinner').classList.remove('d-none');
+            document.getElementById('noData').classList.add('d-none');
+
+            // Disable dropdown trong khi tải để tránh lỗi
+            document.getElementById('pageSize').disabled = true;
+
             try {
-                const res = await fetch('/api/Departments', {
+                const url = `/api/Departments?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(keyword)}`;
+
+                const res = await fetch(url, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
                 if (res.ok) {
-                    allDepts = await res.json(); // Lưu vào biến toàn cục
-                    renderTable(allDepts);
+                    const responseData = await res.json();
+
+                    // responseData lúc này là: { data: [...], totalRecords: 50, totalPages: 5, ... }
+                    renderTable(responseData.data);
+                    renderPagination(responseData);
                 } else {
-                    if (res.status === 401) {
-                        window.location.href = '/Login';
-                    } else {
-                        console.error("Lỗi tải danh sách");
-                    }
+                    if (res.status === 401) window.location.href = '/Login';
+                    else console.error("Lỗi tải danh sách");
                 }
-            } catch (err) { console.error(err); }
-        }
-
-        // Render bảng
-        function renderTable(data) {
-            const tbody = document.getElementById('deptTable');
-            const noData = document.getElementById('noData');
-            tbody.innerHTML = '';
-
-            if (data.length === 0) {
-                noData.classList.remove('d-none');
-            } else {
-                noData.classList.add('d-none');
-                data.forEach(d => {
-                    const safeName = (d.name || "").replace(/'/g, "\\'");
-                    const safeDesc = (d.description || "").replace(/'/g, "\\'").replace(/\n/g, " ");
-                    const code = d.code || d.Code || "-";
-
-                    tbody.innerHTML += `
-                        <tr>
-                            <td><span class="badge bg-secondary">${d.id}</span></td>
-                            <td><code class="text-primary fw-bold">${code}</code></td>
-                            <td class="fw-bold text-dark">${d.name}</td>
-                            <td class="text-muted small">${d.description || '<i class="text-black-50">Không có mô tả</i>'}</td>
-                            <td class="text-end">
-                                <button class="btn btn-sm btn-outline-primary me-1"
-                                    onclick="editDept(${d.id}, '${safeName}', '${safeDesc}')" title="Sửa">
-                                    <i class="bi bi-pencil"></i>
-                                </button>
-                                <button class="btn btn-sm btn-outline-danger"
-                                    onclick="deleteDept(${d.id}, '${safeName}')" title="Xóa">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    `;
-                });
+            } catch (err) {
+                console.error(err);
+                Swal.fire('Lỗi', 'Không thể kết nối server', 'error');
+            } finally {
+                // Tắt loading & mở lại dropdown
+                document.getElementById('loadingSpinner').classList.add('d-none');
+                document.getElementById('pageSize').disabled = false;
             }
         }
 
-        // Tìm kiếm Client-side (Nhanh hơn cho danh sách nhỏ)
-        function handleSearch() {
-            const keyword = document.getElementById('searchKeyword').value.toLowerCase();
-            const filtered = allDepts.filter(d =>
-                (d.name && d.name.toLowerCase().includes(keyword)) ||
-                (d.code && d.code.toLowerCase().includes(keyword))
-            );
-            renderTable(filtered);
+        // --- 2. RENDER TABLE ---
+        function renderTable(data) {
+            const tbody = document.getElementById('deptTable');
+            const noData = document.getElementById('noData');
+
+            if (!data || data.length === 0) {
+                noData.classList.remove('d-none');
+                return;
+            }
+
+            // Check quyền để hiện/ẩn nút thao tác
+            let isAdmin = false;
+            try {
+                const p = JSON.parse(atob(token.split('.')[1]));
+                const role = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+                isAdmin = (role === 'Admin');
+            } catch(e){}
+
+            data.forEach(d => {
+                const safeName = (d.name || "").replace(/'/g, "\\'");
+                const safeDesc = (d.description || "").replace(/'/g, "\\'").replace(/\n/g, " ");
+                const code = d.code || "-";
+
+                // Chỉ hiện nút Sửa/Xóa nếu là Admin
+                const actionButtons = isAdmin ? `
+                    <button class="btn btn-sm btn-outline-primary me-1"
+                        onclick="editDept(${d.id}, '${safeName}', '${safeDesc}')" title="Sửa">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger"
+                        onclick="deleteDept(${d.id}, '${safeName}')" title="Xóa">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                ` : `<span class="text-muted small">Chỉ xem</span>`;
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><span class="badge bg-secondary">${d.id}</span></td>
+                        <td><code class="text-primary fw-bold">${code}</code></td>
+                        <td class="fw-bold text-dark">${d.name}</td>
+                        <td class="text-muted small text-truncate" style="max-width: 250px;">
+                            ${d.description || '<i class="text-black-50">--</i>'}
+                        </td>
+                        <td class="text-end">
+                            ${actionButtons}
+                        </td>
+                    </tr>
+                `;
+            });
         }
 
-        // --- SUBMIT ---
+        // --- 3. RENDER PAGINATION ---
+        function renderPagination(meta) {
+            const ul = document.getElementById('pagination');
+
+            // Cập nhật tổng số bản ghi hiển thị cạnh dropdown
+            document.getElementById('lblTotalRecords').innerText = meta.totalRecords;
+
+            ul.innerHTML = '';
+
+            if (meta.totalPages <= 1) return; // Nếu chỉ 1 trang thì không cần hiện nút
+
+            // Nút Previous
+            const prevDisabled = meta.pageCurrent === 1 ? 'disabled' : '';
+            ul.innerHTML += `
+                <li class="page-item ${prevDisabled}">
+                    <button class="page-link" onclick="loadDepts(${meta.pageCurrent - 1})">&laquo;</button>
+                </li>
+            `;
+
+            // Logic tính toán các nút trang cần hiện (Start - End)
+            let startPage = Math.max(1, meta.pageCurrent - 2);
+            let endPage = Math.min(meta.totalPages, meta.pageCurrent + 2);
+
+            // Luôn hiện trang 1
+            if (startPage > 1) {
+                ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadDepts(1)">1</button></li>`;
+                if (startPage > 2) ul.innerHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            }
+
+            // Các trang ở giữa
+            for (let i = startPage; i <= endPage; i++) {
+                const active = i === meta.pageCurrent ? 'active' : '';
+                ul.innerHTML += `
+                    <li class="page-item ${active}">
+                        <button class="page-link" onclick="loadDepts(${i})">${i}</button>
+                    </li>
+                `;
+            }
+
+            // Luôn hiện trang cuối
+            if (endPage < meta.totalPages) {
+                if (endPage < meta.totalPages - 1) ul.innerHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+                ul.innerHTML += `<li class="page-item"><button class="page-link" onclick="loadDepts(${meta.totalPages})">${meta.totalPages}</button></li>`;
+            }
+
+            // Nút Next
+            const nextDisabled = meta.pageCurrent >= meta.totalPages ? 'disabled' : '';
+            ul.innerHTML += `
+                <li class="page-item ${nextDisabled}">
+                    <button class="page-link" onclick="loadDepts(${meta.pageCurrent + 1})">&raquo;</button>
+                </li>
+            `;
+        }
+
+        // --- 4. TÌM KIẾM (DEBOUNCE) ---
+        function handleSearch() {
+            // Hủy timer cũ nếu user vẫn đang gõ
+            if (searchTimeout) clearTimeout(searchTimeout);
+
+            // Đặt timer mới: chờ 500ms sau khi ngừng gõ mới gọi API
+            searchTimeout = setTimeout(() => {
+                loadDepts(1); // Reset về trang 1
+            }, 500);
+        }
+
+        // --- 5. CÁC HÀM XỬ LÝ FORM (CREATE, UPDATE, DELETE) ---
+
+        function validateForm() {
+            const name = document.getElementById('deptName');
+            if (!name.value.trim()) {
+                name.classList.add('is-invalid');
+                return false;
+            }
+            name.classList.remove('is-invalid');
+            return true;
+        }
+
         async function submitForm() {
             if (!validateForm()) return;
 
             const btn = document.getElementById('btnSubmit');
             const originalText = btn.innerHTML;
-            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang lưu...';
+
+            // Loading state cho nút
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...';
 
             const id = document.getElementById('deptId').value;
             const name = document.getElementById('deptName').value;
@@ -213,54 +334,45 @@
             try {
                 const url = isUpdate ? `/api/Departments/${id}` : '/api/Departments';
                 const method = isUpdate ? 'PUT' : 'POST';
-
-                const payload = {
-                    id: isUpdate ? parseInt(id) : 0,
-                    name: name,
-                    description: desc
-                };
+                const payload = { id: isUpdate ? parseInt(id) : 0, name: name, description: desc };
 
                 const res = await fetch(url, {
                     method: method,
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
 
                 if (res.ok) {
                     Swal.fire({
                         icon: 'success',
-                        title: 'Thành công!',
-                        text: isUpdate ? 'Cập nhật phòng ban thành công.' : 'Thêm mới phòng ban thành công.',
+                        title: 'Thành công',
+                        text: isUpdate ? 'Cập nhật phòng ban thành công!' : 'Thêm mới phòng ban thành công!',
                         timer: 1500,
                         showConfirmButton: false
                     });
                     deptModal.hide();
-                    loadDepts();
+                    loadDepts(currentPage); // Giữ nguyên trang hiện tại
                 } else {
                     const txt = await res.text();
-                    Swal.fire({ icon: 'error', title: 'Lỗi', text: txt });
+                    Swal.fire({ icon: 'error', title: 'Thất bại', text: txt });
                 }
             } catch (err) {
-                Swal.fire({ icon: 'error', title: 'Lỗi hệ thống', text: 'Không thể kết nối server' });
+                Swal.fire({ icon: 'error', title: 'Lỗi', text: 'Không thể kết nối đến máy chủ.' });
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = originalText;
             }
         }
 
-        // --- DELETE ---
         function deleteDept(id, name) {
             Swal.fire({
-                title: 'Xóa phòng ban?',
-                text: `Bạn có chắc muốn xóa "${name}"?`,
+                title: 'Bạn chắc chắn chứ?',
+                text: `Dữ liệu của phòng ban "${name}" sẽ bị xóa vĩnh viễn!`,
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#d33',
                 cancelButtonColor: '#3085d6',
-                confirmButtonText: 'Xóa ngay',
+                confirmButtonText: 'Vâng, xóa nó!',
                 cancelButtonText: 'Hủy'
             }).then(async (result) => {
                 if (result.isConfirmed) {
@@ -271,8 +383,8 @@
                         });
 
                         if (res.ok) {
-                            Swal.fire('Đã xóa!', 'Phòng ban đã được xóa.', 'success');
-                            loadDepts();
+                            Swal.fire('Đã xóa!', 'Phòng ban đã được xóa khỏi hệ thống.', 'success');
+                            loadDepts(currentPage); // Tải lại trang
                         } else {
                             const txt = await res.text();
                             Swal.fire('Không thể xóa', txt, 'error');
@@ -284,7 +396,7 @@
             });
         }
 
-        // --- HELPERS ---
+        // Helpers cho Modal
         function openCreateModal() {
             resetForm();
             deptModal.show();

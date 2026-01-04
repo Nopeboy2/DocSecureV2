@@ -1,5 +1,4 @@
-﻿using DocSecureV2.Application.Interfaces;
-using DocSecureV2.Domain.Entities;
+﻿using DocSecureV2.Domain.Entities;
 using DocSecureV2.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using System.Text;
 using System.Globalization;
+using DocSecureV2.Application.Interfaces;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -24,13 +24,35 @@ namespace DocSecureV2.API.Controllers
             _currentUser = currentUser;
         }
 
+        // GET: api/DocumentFolders?page=1&pageSize=10&search=...
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
         {
-            var folders = await _context.DocumentFolders
+            // 1. Kiểm tra tham số
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 10;
+
+            var query = _context.DocumentFolders
                 .Include(f => f.Creator)
                 .Include(f => f.Department)
+                .AsQueryable();
+
+            // 2. Tìm kiếm (Theo tên hoặc mã)
+            if (!string.IsNullOrEmpty(search))
+            {
+                search = search.ToLower().Trim();
+                query = query.Where(f => f.Name.ToLower().Contains(search)
+                                      || f.Code.ToLower().Contains(search));
+            }
+
+            // 3. Đếm tổng số bản ghi (Quan trọng cho phân trang)
+            int totalRecords = await query.CountAsync();
+
+            // 4. Lấy dữ liệu phân trang
+            var data = await query
                 .OrderByDescending(f => f.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .Select(f => new
                 {
                     f.Id,
@@ -43,7 +65,22 @@ namespace DocSecureV2.API.Controllers
                     DepartmentName = f.Department != null ? f.Department.Name : "Chung"
                 })
                 .ToListAsync();
-            return Ok(folders);
+
+            // 5. Tính tổng số trang
+            int totalPages = (int)Math.Ceiling((double)totalRecords / pageSize);
+
+            // 6. Trả về cấu trúc chuẩn { Data, Meta }
+            return Ok(new
+            {
+                Data = data,
+                Meta = new
+                {
+                    TotalRecords = totalRecords,
+                    TotalPages = totalPages,
+                    PageCurrent = page,
+                    PageSize = pageSize
+                }
+            });
         }
 
         [HttpPost]
@@ -63,18 +100,17 @@ namespace DocSecureV2.API.Controllers
 
             folder.CreatedBy = Guid.Parse(uidStr);
 
-            // --- FIX LỖI 23503 (FK) TẠI ĐÂY ---
+            // --- FIX LỖI 23503 (FK) ---
             int deptId = 0;
             if (int.TryParse(deptIdStr, out int parsedId))
             {
-                // Kiểm tra ID này có thật trong DB không?
                 if (await _context.Departments.AnyAsync(d => d.Id == parsedId))
                 {
                     deptId = parsedId;
                 }
             }
 
-            // Nếu ID trong token không hợp lệ (do reset DB), lấy phòng ban đầu tiên làm mặc định
+            // Fallback nếu không tìm thấy phòng ban
             if (deptId == 0)
             {
                 var firstDept = await _context.Departments.FirstOrDefaultAsync();
@@ -83,8 +119,6 @@ namespace DocSecureV2.API.Controllers
             }
 
             folder.DepartmentId = deptId;
-            // ----------------------------------
-
             folder.CreatedAt = DateTime.UtcNow.AddHours(7);
 
             _context.DocumentFolders.Add(folder);
@@ -92,8 +126,6 @@ namespace DocSecureV2.API.Controllers
 
             return Ok(new { Message = "Tạo thành công", Folder = folder });
         }
-
-        // ... (Giữ nguyên các hàm Update, Delete, Helper bên dưới không đổi) ...
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(int id, [FromBody] DocumentFolder req)
@@ -109,6 +141,7 @@ namespace DocSecureV2.API.Controllers
             if (!isAdmin && !isOwner)
                 return StatusCode(403, "Bạn không có quyền sửa kho tài liệu của người khác.");
 
+            // Ghi log thay đổi
             var changes = new StringBuilder();
             if (existing.Name != req.Name) changes.Append($"Name: '{existing.Name}'->'{req.Name}'; ");
             if (existing.Description != req.Description) changes.Append($"Desc updated; ");
@@ -147,6 +180,7 @@ namespace DocSecureV2.API.Controllers
             return Ok(new { Message = "Đã xóa" });
         }
 
+        // --- HELPERS ---
         private string GenerateSlug(string phrase)
         {
             if (string.IsNullOrEmpty(phrase)) return "FOLDER_" + Guid.NewGuid().ToString().Substring(0, 4);
