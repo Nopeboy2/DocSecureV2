@@ -217,7 +217,10 @@
         });
 
         async function initData() {
-            await Promise.all([loadDepartments(), loadFolders()]);
+            await Promise.allSettled([
+                loadDepartments(),
+                loadFolders()
+            ]);
             loadDocs(1, false);
         }
 
@@ -412,6 +415,43 @@
         function editDoc(id, title, dept, status, folderId) { resetForm(); document.getElementById('docId').value = id; document.getElementById('docTitle').value = title; document.getElementById('docStatus').value = status; document.getElementById('docDept').value = dept; if (folderId) document.getElementById('docFolder').value = folderId; document.getElementById('docFolder').disabled = false; const deptMsg = document.getElementById('deptAutoMsg'); if(userRole === 'Admin') { document.getElementById('docDept').disabled = false; deptMsg.innerText = '(Admin được sửa)'; } else { document.getElementById('docDept').disabled = true; deptMsg.innerText = '(Không được đổi)'; } document.getElementById('modalTitle').innerText = 'Cập nhật'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.add('d-none'); document.getElementById('docFile').removeAttribute('required'); uploadModal.show(); }
         function openUploadModal() { resetForm(); uploadModal.show(); }
         function resetForm() { document.getElementById('uploadForm').reset(); document.getElementById('docId').value = "0"; const deptSelect = document.getElementById('docDept'); const deptMsg = document.getElementById('deptAutoMsg'); if (userRole === 'Admin') { deptSelect.disabled = false; deptSelect.value = ""; deptMsg.innerText = '(Admin chọn)'; deptMsg.className = 'text-success fst-italic'; } else { deptSelect.disabled = true; if(allDeptsCache.length > 0 && userDeptId) { const myDept = allDeptsCache.find(d => (d.id||d.Id).toString() === userDeptId.toString()); if(myDept) deptSelect.value = myDept.name || myDept.Name; } deptMsg.innerText = '(Tự động theo TK)'; deptMsg.className = 'text-muted fst-italic'; } document.getElementById('docFolder').disabled = false; document.getElementById('modalTitle').innerText = 'Thêm mới'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.remove('d-none'); document.getElementById('docFile').setAttribute('required', ''); document.getElementById('editFileMessage').classList.add('d-none'); }
-        async function loadFolders() { const res = await fetch('/api/DocumentFolders', { headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { const folders = await res.json(); const f1 = document.getElementById('filterFolder'); const f2 = document.getElementById('docFolder'); f1.innerHTML='<option value="">-- Tất cả --</option>'; f2.innerHTML='<option value="">-- Chưa phân loại --</option>'; folders.forEach(f => { f1.add(new Option(f.name, f.id)); f2.add(new Option(f.name, f.id)); }); } }
+            async function loadFolders() {
+            try {
+                const res = await fetch('/api/DocumentFolders', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!res.ok) {
+                    console.error('loadFolders failed:', res.status);
+                    return;
+                }
+
+                const data = await res.json();
+
+                // API có thể trả [] hoặc { data: [] }
+                const folders = Array.isArray(data) ? data : data.data;
+                if (!Array.isArray(folders)) {
+                    console.error('Invalid folders response:', data);
+                    return;
+                }
+
+                const f1 = document.getElementById('filterFolder');
+                const f2 = document.getElementById('docFolder');
+                if (!f1 || !f2) {
+                    console.error('Folder select not found in DOM');
+                    return;
+                }
+
+                f1.innerHTML = '<option value="">-- Tất cả --</option>';
+                f2.innerHTML = '<option value="">-- Chưa phân loại --</option>';
+
+                folders.forEach(f => {
+                    f1.add(new Option(f.name, f.id));
+                    f2.add(new Option(f.name, f.id));
+                });
+            } catch (e) {
+                console.error('loadFolders exception:', e);
+            }
+        }
     </script>
 }
