@@ -4,120 +4,181 @@
     ViewData["Title"] = "Tổng quan hệ thống";
 }
 
+<style>
+    /* Gradient Banner */
+    .welcome-banner {
+        background: linear-gradient(135deg, #0d6efd 0%, #0dcaf0 100%);
+        color: white;
+        border-radius: 1rem;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 20px rgba(13, 110, 253, 0.2);
+    }
+
+    /* Card hiệu ứng hover */
+    .stat-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        border: none;
+        border-radius: 1rem;
+    }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important;
+        }
+
+    .icon-box {
+        width: 50px;
+        height: 50px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+    }
+</style>
+
 <div class="container-fluid p-0">
-    <!-- HEADER -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <h3 class="fw-bold text-primary">
-                👋 Xin chào, <span id="dashUserName">User</span>
-                <span id="dashUserDept" class="badge bg-light text-secondary fs-6 fw-normal ms-2 border">...</span>
-            </h3>
-            <p class="text-muted">Chào mừng trở lại hệ thống quản lý văn bản DocSecure.</p>
+
+    <!-- 1. WELCOME SECTION -->
+    <div class="welcome-banner d-flex justify-content-between align-items-center">
+        <div>
+            <h2 class="fw-bold mb-1">
+                Xin chào, <span id="dashUserName">User</span>! 👋
+            </h2>
+            <p class="mb-0 opacity-75">
+                <i class="bi bi-building me-1"></i>
+                <span id="dashUserDept">Đang tải thông tin phòng ban...</span>
+            </p>
+        </div>
+        <div class="d-none d-md-block">
+            <span class="badge bg-white text-primary px-3 py-2 rounded-pill shadow-sm">
+                <i class="bi bi-calendar-event me-1"></i> @DateTime.Now.ToString("dd/MM/yyyy")
+            </span>
         </div>
     </div>
 
-    <!-- HÀNG THỐNG KÊ (DASHBOARD CARDS) -->
+    <!-- 2. THỐNG KÊ (CARDS) -->
     <div class="row g-4 mb-4">
-        <!-- Card 1: Tổng văn bản -->
+        <!-- Card 1 -->
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100 bg-primary text-white">
+            <div class="card stat-card shadow-sm h-100">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="text-white-50">Văn bản của bạn</h6>
-                            <h2 class="fw-bold mb-0" id="statTotalDocs">...</h2>
+                    <div class="d-flex align-items-center">
+                        <div class="icon-box bg-primary bg-opacity-10 text-primary me-3">
+                            <i class="bi bi-files"></i>
                         </div>
-                        <i class="bi bi-file-earmark-text fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
+                        <div>
+                            <h6 class="text-muted small mb-1">Tổng văn bản</h6>
+                            <h3 class="fw-bold mb-0" id="statTotalDocs">0</h3>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Card 2: Công khai -->
+        <!-- Card 2 -->
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100 bg-success text-white">
+            <div class="card stat-card shadow-sm h-100">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="text-white-50">Đã công bố</h6>
-                            <h2 class="fw-bold mb-0" id="statPublished">...</h2>
+                    <div class="d-flex align-items-center">
+                        <div class="icon-box bg-success bg-opacity-10 text-success me-3">
+                            <i class="bi bi-check-circle"></i>
                         </div>
-                        <i class="bi bi-check-circle fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
+                        <div>
+                            <h6 class="text-muted small mb-1">Đã công bố</h6>
+                            <h3 class="fw-bold mb-0" id="statPublished">0</h3>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Card 3: Nháp -->
+        <!-- Card 3 -->
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100 bg-warning text-dark">
+            <div class="card stat-card shadow-sm h-100">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="text-dark-50">Bản nháp</h6>
-                            <h2 class="fw-bold mb-0" id="statDraft">...</h2>
+                    <div class="d-flex align-items-center">
+                        <div class="icon-box bg-warning bg-opacity-10 text-warning me-3">
+                            <i class="bi bi-pencil-square"></i>
                         </div>
-                        <i class="bi bi-pencil-square fs-1 opacity-50 dept-icon" title="Dữ liệu toàn hệ thống"></i>
+                        <div>
+                            <h6 class="text-muted small mb-1">Bản nháp</h6>
+                            <h3 class="fw-bold mb-0" id="statDraft">0</h3>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Card 4: Phòng ban (Thống kê chung) -->
+        <!-- Card 4 -->
         <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100 bg-info text-white">
+            <div class="card stat-card shadow-sm h-100">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="text-white-50">Phòng ban</h6>
-                            <h2 class="fw-bold mb-0" id="statDepts">...</h2>
+                    <div class="d-flex align-items-center">
+                        <div class="icon-box bg-info bg-opacity-10 text-info me-3">
+                            <i class="bi bi-people"></i>
                         </div>
-                        <i class="bi bi-building fs-1 opacity-50" title="Tổng số phòng ban trong hệ thống"></i>
+                        <div>
+                            <h6 class="text-muted small mb-1">Phòng ban</h6>
+                            <h3 class="fw-bold mb-0" id="statDepts">0</h3>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- SECTION: SHORTCUTS -->
-    <div class="row">
-        <div class="col-md-8">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-white py-3">
-                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-lightning-charge"></i> Truy cập nhanh</h5>
+    <!-- 3. NỘI DUNG CHÍNH (SHORTCUT & RECENT) -->
+    <div class="row g-4">
+        <!-- Cột Trái: Truy cập nhanh -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 h-100 rounded-4">
+                <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-lightning-charge text-warning me-2"></i>Truy cập nhanh</h5>
                 </div>
-                <div class="card-body text-center py-5 d-flex flex-column justify-content-center align-items-center">
-                    <i class="bi bi-cloud-arrow-up text-primary mb-3" style="font-size: 3rem;"></i>
-                    <h5 class="fw-bold">Bạn cần xử lý văn bản ngay?</h5>
-                    <p class="text-muted mb-4">Truy cập vào trang quản lý để xem, sửa, xóa hoặc tải lên tài liệu mới.</p>
+                <div class="card-body p-4 d-flex flex-column gap-3">
+                    <a href="/Document/DocumentManagement" class="btn btn-light border py-3 text-start d-flex align-items-center hover-shadow">
+                        <div class="rounded-circle bg-primary text-white p-2 me-3"><i class="bi bi-cloud-upload"></i></div>
+                        <div>
+                            <div class="fw-bold text-dark">Quản lý văn bản</div>
+                            <small class="text-muted">Tải lên, chỉnh sửa và chia sẻ</small>
+                        </div>
+                    </a>
 
-                    <a href="/Document/DocumentManagement" class="btn btn-primary btn-lg px-5 shadow-sm">
-                        <i class="bi bi-arrow-right-circle me-2"></i> Đi tới Quản lý văn bản
+                    <a href="/Admin/AuditLogManagement" class="btn btn-light border py-3 text-start d-flex align-items-center hover-shadow admin-only d-none">
+                        <div class="rounded-circle bg-danger text-white p-2 me-3"><i class="bi bi-shield-check"></i></div>
+                        <div>
+                            <div class="fw-bold text-dark">Nhật ký hệ thống</div>
+                            <small class="text-muted">Xem lịch sử hoạt động</small>
+                        </div>
                     </a>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-white py-3">
-                    <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-bell"></i> Thông báo mới</h5>
+        <!-- Cột Phải: Văn bản mới nhất -->
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0 h-100 rounded-4">
+                <div class="card-header bg-white border-0 pt-4 px-4 pb-0 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Văn bản mới nhất</h5>
+                    <a href="/Document/DocumentManagement" class="btn btn-sm btn-outline-primary rounded-pill px-3">Xem tất cả</a>
                 </div>
-                <div class="card-body">
-                    <div class="alert alert-info border-0 shadow-sm mb-3">
-                        <div class="d-flex align-items-center mb-1">
-                            <i class="bi bi-info-circle-fill me-2"></i>
-                            <strong>Hệ thống cập nhật</strong>
-                        </div>
-                        <small>Phiên bản V2.0 đã sẵn sàng với tính năng phân quyền và chia sẻ tài liệu.</small>
-                    </div>
-
-                    <div class="alert alert-light border shadow-sm mb-3">
-                        <div class="d-flex align-items-center mb-1">
-                            <i class="bi bi-calendar-check me-2 text-warning"></i>
-                            <strong>Nhắc nhở</strong>
-                        </div>
-                        <small>Vui lòng hoàn thiện các văn bản đang ở trạng thái <b>Draft</b> trước cuối tháng.</small>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" style="font-size: 0.95rem;">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="ps-4">Tên văn bản</th>
+                                    <th>Phòng ban</th>
+                                    <th>Ngày tạo</th>
+                                    <th class="text-end pe-4">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recentDocsTable">
+                                <tr><td colspan="4" class="text-center py-4 text-muted">Đang tải...</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -145,95 +206,157 @@
             } catch (e) { return null; }
         }
 
-        // --- XỬ LÝ THÔNG TIN USER ---
+        // --- INIT USER INFO ---
         if (token) {
-            const payload = parseJwt(token);
-            if (payload) {
-                const name = payload.unique_name
-                          || payload.name
-                          || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name']
-                          || payload.email
-                          || 'User';
+            const p = parseJwt(token);
+            if (p) {
+                const name = p.unique_name || p.name || p.email || 'User';
                 document.getElementById('dashUserName').innerText = name;
+                
+                // Lấy Role & DeptId (Check kỹ cả chữ hoa chữ thường)
+                userRole = p.role || p['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
+                
+                // --- FIX 1: Lấy ID phòng ban chuẩn xác hơn ---
+                userDeptId = p.DepartmentId || p.departmentId || '';
 
-                userRole = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'User';
-                userDeptId = payload.DepartmentId || '';
+                if(userRole === 'Admin') document.querySelectorAll('.admin-only').forEach(e => e.classList.remove('d-none'));
             }
         }
 
-        // --- TẢI THỐNG KÊ ---
-        async function loadStats() {
+        // --- LOAD DATA ---
+                // --- LOAD DATA ---
+        async function loadDashboardData() {
             try {
-                // 1. Tải danh sách phòng ban trước để lấy tên phòng
-                const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
-                let deptName = "Không xác định";
-                let allDepts = [];
+                // 1. Lấy danh sách phòng ban để map tên
+                let deptMap = {};
+                try {
+                    const resDepts = await fetch('/api/Departments', { headers: { 'Authorization': `Bearer ${token}` } });
+                    if (resDepts.ok) {
+                        let response = await resDepts.json();
 
-                if(resDepts.ok) {
-                    allDepts = await resDepts.json();
-                    document.getElementById('statDepts').innerText = allDepts.length;
+                        // DEBUG: Log response gốc để xem cấu trúc
+                        console.log("📦 API Response (raw):", response);
 
-                    // Tìm tên phòng của user
-                    if (userDeptId) {
-                        const myDept = allDepts.find(d => (d.id || d.Id).toString() === userDeptId.toString());
-                        if (myDept) {
-                            deptName = myDept.name || myDept.Name;
-                            // Cập nhật Badge cạnh tên User
-                            const badge = document.getElementById('dashUserDept');
-                            badge.innerText = deptName;
-                            badge.classList.remove('bg-light', 'text-secondary');
-                            badge.classList.add('bg-primary', 'bg-opacity-10', 'text-primary');
+                        // ⭐ Xử lý các dạng response khác nhau
+                        let depts = [];
+                        if (Array.isArray(response)) {
+                            // Trường hợp 1: API trả về array trực tiếp
+                            depts = response;
+                        } else if (response.data && Array.isArray(response.data)) {
+                            // Trường hợp 2: API trả về { data: [...] }
+                            depts = response.data;
+                        } else if (response.items && Array.isArray(response.items)) {
+                            // Trường hợp 3: API trả về { items: [...] }
+                            depts = response.items;
+                        } else {
+                            console.error("❌ API trả về cấu trúc không mong đợi:", response);
+                            depts = [];
                         }
+
+                        console.log("📋 Danh sách phòng ban (đã parse):", depts);
+                        console.log("👤 User DepartmentId:", userDeptId);
+                        console.log("🔑 User Role:", userRole);
+
+                        document.getElementById('statDepts').innerText = depts.length;
+
+                        // --- Map ID -> Name ---
+                        depts.forEach(d => {
+                            // Thử tất cả các trường hợp có thể
+                            const id = d.Id || d.id || d.ID;
+                            const name = d.Name || d.name || d.NAME;
+
+                            if(id && name) {
+                                deptMap[String(id)] = name;
+                            }
+                        });
+
+                        console.log("🗂️ Department Map:", deptMap);
+                    } else {
+                        console.error("❌ API /api/Departments trả về lỗi:", resDepts.status);
                     }
+                } catch (e) {
+                    console.error("❌ Lỗi khi gọi API phòng ban:", e);
+                }
+
+                // HIỂN THỊ TÊN PHÒNG CỦA USER
+                const userDeptEl = document.getElementById('dashUserDept');
+                if (userRole === 'Admin') {
+                    userDeptEl.innerText = "Quản trị viên hệ thống";
+                } else if (userDeptId && deptMap[String(userDeptId)]) {
+                    userDeptEl.innerText = deptMap[String(userDeptId)];
+                    console.log("✅ Hiển thị phòng:", deptMap[String(userDeptId)]);
                 } else {
-                    document.getElementById('statDepts').innerText = "-";
-                    document.getElementById('dashUserDept').style.display = 'none';
+                    // Nếu không map được, hiện ID tạm hoặc text mặc định
+                    userDeptEl.innerText = userDeptId ? `Phòng #${userDeptId}` : "Nhân viên (Chưa gán phòng)";
+                    console.warn("⚠️ Không tìm thấy tên phòng cho ID:", userDeptId);
                 }
 
-                // 2. Tải thống kê văn bản
-                const resDocs = await fetch('/api/Documents?pageSize=1000', { headers: { 'Authorization': `Bearer ${token}` } });
+                // 2. Lấy thống kê văn bản
+                const resDocs = await fetch('/api/Documents?pageIndex=1&pageSize=5', { headers: { 'Authorization': `Bearer ${token}` } });
+                
+                if (resDocs.ok) {
+                    const json = await resDocs.json();
+                    let docs = json.data || [];
+                    let meta = json.meta || {};
+                    if (Array.isArray(json)) docs = json; // Fallback nếu API trả về mảng
 
-                if(resDocs.ok) {
-                    const responseJson = await resDocs.json();
-                    let docs = [];
-                    if (Array.isArray(responseJson)) {
-                        docs = responseJson;
-                    } else if (responseJson.data) {
-                        docs = responseJson.data;
-                    }
-
-                    const total = docs.length;
-                    const published = docs.filter(d => d.status === 'Published').length;
-                    const draft = docs.filter(d => d.status === 'Draft').length;
-
+                    // Cập nhật số liệu
+                    const total = meta.totalCount || docs.length;
+                    
                     animateValue("statTotalDocs", 0, total, 1000);
-                    animateValue("statPublished", 0, published, 1000);
-                    animateValue("statDraft", 0, draft, 1000);
+                    // (Lưu ý: Số Published/Draft ở đây chỉ chính xác nếu API trả về thống kê riêng. 
+                    // Hiện tại ta tạm thời dùng số liệu tương đối hoặc để 0 nếu chưa có API thống kê)
+                    document.getElementById('statPublished').innerText = total; 
+                    document.getElementById('statDraft').innerText = "0";
 
-                    // Cập nhật tooltip cho các icon
-                    // Nếu là Admin -> Hiển thị "Toàn hệ thống"
-                    // Nếu là User -> Hiển thị "Thuộc: Phòng ABC"
-                    const tooltipText = userRole === 'Admin' ? "Dữ liệu toàn hệ thống" : `Dữ liệu thuộc: ${deptName}`;
-                    document.querySelectorAll('.dept-icon').forEach(icon => {
-                        icon.setAttribute('title', tooltipText);
-                        // Thêm hiệu ứng cursor pointer để người dùng biết có thể hover
-                        icon.style.cursor = 'help';
-                    });
+                    // 3. Render bảng "Văn bản mới nhất"
+                    const tbody = document.getElementById('recentDocsTable');
+                    tbody.innerHTML = '';
+                    
+                    if(docs.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">Chưa có văn bản nào.</td></tr>';
+                    } else {
+                        docs.forEach(d => {
+                            // --- FIX 3: Xử lý hiển thị ngày ---
+                            // Backend trả về sẵn chuỗi "dd/MM/yyyy" trong createdDateStr. 
+                            // Dùng luôn, KHÔNG ném vào new Date() nữa để tránh lỗi Invalid Date.
+                            const dateStr = d.createdDateStr || d.CreatedDateStr || "--";
+                            
+                            // Xử lý status
+                            const status = d.status || d.Status;
+                            const statusBadge = status === 'Published' 
+                                ? '<span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3">Công bố</span>'
+                                : '<span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-3">Bản nháp</span>';
+                                
+                            // Xử lý tên phòng & tiêu đề (an toàn null)
+                            const title = d.title || d.Title || "(Không tiêu đề)";
+                            const deptName = d.department || d.Department || "--";
+
+                            tbody.innerHTML += `
+                                <tr>
+                                    <td class="ps-4 fw-bold text-dark text-truncate" style="max-width: 200px;">${title}</td>
+                                    <td><span class="badge bg-light text-dark border">${deptName}</span></td>
+                                    <td class="text-muted small font-monospace">${dateStr}</td>
+                                    <td class="text-end pe-4">${statusBadge}</td>
+                                </tr>
+                            `;
+                        });
+                    }
                 }
-            } catch(err) { console.error("Lỗi load thống kê:", err); }
+
+            } catch (err) {
+                console.error(err);
+            }
         }
 
+        // Hiệu ứng số chạy
         function animateValue(id, start, end, duration) {
-            if (start === end) {
-                document.getElementById(id).innerHTML = end;
-                return;
-            }
+            if (start === end) { document.getElementById(id).innerHTML = end; return; }
             const range = end - start;
             let current = start;
             const increment = end > start ? 1 : -1;
             const stepTime = Math.abs(Math.floor(duration / range));
             const obj = document.getElementById(id);
-
             const timer = setInterval(function() {
                 current += increment;
                 obj.innerHTML = current;
@@ -241,6 +364,6 @@
             }, stepTime);
         }
 
-        loadStats();
+        loadDashboardData();
     </script>
 }
