@@ -67,7 +67,7 @@
                     <th>Tiêu đề / Ngày tạo</th>
                     <th>Kho</th>
                     <th>Phòng ban</th>
-                    <th class="text-center">Tóm tắt AI</th>
+                    <th class="text-center">AI tóm tắt nội dung </th>
                     <th>Trạng thái</th>
                     <th class="text-end">Hành động</th>
                 </tr>
@@ -332,7 +332,7 @@
                         const safeSummary = encodeURIComponent(doc.summary).replace(/'/g, "%27");
                         aiBadge = `<button class="btn btn-sm btn-light border border-warning text-warning fw-bold shadow-sm" onclick="showAiResult('${safeTitleEncoded}', '${safeSummary}')" title="Xem tóm tắt"><i class="bi bi-stars"></i> Xem</button>`;
                     } else {
-                        aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Analyze</button>`;
+                        aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Tóm tắt </button>`;
                     }
 
                     tbody.innerHTML += `
