@@ -35,7 +35,7 @@
                 </div>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label fw-bold small">Kho tài liệu</label>
                 <select id="filterFolder" class="form-select"></select>
             </div>
@@ -55,6 +55,12 @@
                     <i class="bi bi-search"></i>
                 </button>
             </div>
+            <div class="col-md-1 d-grid">
+                <button class="btn btn-outline-secondary fw-bold" onclick="resetFilters()">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                </button>
+            </div>
+
         </div>
     </div>
 </div>
@@ -488,5 +494,20 @@
                 console.error('loadFolders exception:', e);
             }
         }
+        function resetFilters() {
+            // Xóa từ khóa
+            document.getElementById('searchTitle').value = '';
+            // Reset kho
+            document.getElementById('filterFolder').value = '';
+            // Reset ngày
+            document.getElementById('filterFromDate').value = '';
+            document.getElementById('filterToDate').value = '';
+            // Reset số bản ghi (tùy chọn)
+            document.getElementById('pageSize').value = '10';
+            // Load lại bảng từ trang 1
+            currentPage = 1;
+            loadDocs(1, false);
+        }
+
     </script>
 }

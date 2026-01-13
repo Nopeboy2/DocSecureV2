@@ -286,13 +286,42 @@ namespace DocSecureV2.API.Controllers
 
         [HttpGet("logs")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetLogs([FromQuery] int pageIndex = 1, [FromQuery] int pageSize = 20)
+        public async Task<IActionResult> GetLogs(
+    [FromQuery] int pageIndex = 1,
+    [FromQuery] int pageSize = 20,
+    [FromQuery] string? search = null)
         {
             var query = _context.DocumentAuditLogs.AsQueryable();
+
+            // --- FILTER TÌM KIẾM ---
+            if (!string.IsNullOrEmpty(search))
+            {
+                search = search.ToLower();
+                query = query.Where(l => l.UserName.ToLower().Contains(search)
+                                      || l.DocumentTitle.ToLower().Contains(search));
+            }
+
             var total = await query.CountAsync();
-            var logs = await query.OrderByDescending(l => l.Timestamp).Skip((pageIndex - 1) * pageSize).Take(pageSize).ToListAsync();
-            return Ok(new { Data = logs, Meta = new { TotalCount = total, PageIndex = pageIndex, PageSize = pageSize, TotalPages = (int)Math.Ceiling(total / (double)pageSize) } });
+
+            var logs = await query
+                .OrderByDescending(l => l.Timestamp)
+                .Skip((pageIndex - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return Ok(new
+            {
+                Data = logs,
+                Meta = new
+                {
+                    TotalCount = total,
+                    PageIndex = pageIndex,
+                    PageSize = pageSize,
+                    TotalPages = (int)Math.Ceiling(total / (double)pageSize)
+                }
+            });
         }
+
 
         private async Task LogAction(Guid docId, string title, string action, string details)
         {
