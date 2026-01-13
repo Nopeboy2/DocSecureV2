@@ -73,6 +73,9 @@ namespace DocSecureV2.Infrastructure.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("DepartmentId")
                         .HasColumnType("integer");
 
@@ -83,6 +86,9 @@ namespace DocSecureV2.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("IsAnalyzed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<string>("MinioObjectName")

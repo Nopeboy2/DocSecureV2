@@ -234,7 +234,19 @@
                 window.location.href = '/Login';
             }
         }
+                function layoutLogout() {
+            // Hiển thị modal
+            const logoutModal = new bootstrap.Modal(document.getElementById('logoutModal'));
+            logoutModal.show();
 
+            // Khi nhấn nút "Đăng xuất"
+            const confirmBtn = document.getElementById('confirmLogoutBtn');
+            confirmBtn.onclick = () => {
+                localStorage.removeItem('token');
+                logoutModal.hide(); // Ẩn modal trước khi chuyển trang
+                window.location.href = '/Login';
+            };
+        }
         const toggleBtn = document.getElementById('sidebarToggle');
         if(toggleBtn){
             toggleBtn.addEventListener('click', () => {
@@ -243,5 +255,22 @@
         }
     </script>
     @await RenderSectionAsync("Scripts", required: false)
+    <div class="modal fade" id="logoutModal" tabindex="-1" aria-labelledby="logoutModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title" id="logoutModalLabel"><i class="bi bi-box-arrow-right me-2"></i> Xác nhận đăng xuất</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-danger" id="confirmLogoutBtn">Đăng xuất</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

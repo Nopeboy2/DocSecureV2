@@ -1,4 +1,5 @@
-﻿using DocSecureV2.Application.DTOs;
+﻿
+using DocSecureV2.Application.DTOs;
 using DocSecureV2.Application.Interfaces;
 using DocSecureV2.Domain.Entities;
 using DocSecureV2.Infrastructure;
@@ -39,57 +40,75 @@ namespace DocSecureV2.API.Controllers
             _aiService = aiService;
         }
 
-        // GET: api/documents
+        // ================== GET TẤT CẢ DOCUMENTS (KHÔNG HIỂN THỊ XÓA MỀM) ==================
         [HttpGet]
         public async Task<IActionResult> GetAll(
-            [FromQuery] string? search,
-            [FromQuery] int? folderId,
-            [FromQuery] DateTime? fromDate,
-            [FromQuery] DateTime? toDate,
-            [FromQuery] int pageIndex = 1,
-            [FromQuery] int pageSize = 10)
+    [FromQuery] string? search,
+    [FromQuery] int? folderId,
+    [FromQuery] DateTime? fromDate,
+    [FromQuery] DateTime? toDate,
+    [FromQuery] bool showDeleted = false,
+    [FromQuery] int pageIndex = 1,
+    [FromQuery] int pageSize = 10)
         {
             try
             {
+                // ================== KIỂM TRA QUYỀN ==================
+                if (showDeleted && !User.IsInRole("Admin"))
+                    return Forbid();
+
                 var query = _context.Documents
                     .Include(d => d.Department)
                     .Include(d => d.Folder)
                     .Include(d => d.DocumentShares)
                     .AsQueryable();
 
-                // 1. PHÂN QUYỀN XEM
-                if (!User.IsInRole("Admin"))
+                // ================== LỌC XÓA MỀM ==================
+                query = showDeleted ? query.Where(d => d.IsDeleted) : query.Where(d => !d.IsDeleted);
+
+                // ================== PHÂN QUYỀN XEM ==================
+                if (!User.IsInRole("Admin") && !showDeleted)
                 {
                     var userIdStr = _currentUserService.UserId;
-
                     if (Guid.TryParse(userIdStr, out var userId))
                     {
-                        // Lấy phòng ban HIỆN TẠI từ DB (để tránh token cũ)
-                        var currentUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+                        var currentUser = await _context.Users.AsNoTracking()
+                            .FirstOrDefaultAsync(u => u.Id == userId);
                         var currentDeptId = currentUser?.DepartmentId ?? 0;
 
-                        // Logic Xem: 
-                        // 1. Chính chủ (vẫn cho xem lại bài cũ)
-                        // 2. Thuộc phòng hiện tại (Published)
-                        // 3. Được chia sẻ cho phòng hiện tại (Published)
                         query = query.Where(d =>
                             d.CreatedBy == userId ||
-                            (d.Status == "Published" && (d.DepartmentId == currentDeptId || d.DocumentShares.Any(s => s.DepartmentId == currentDeptId)))
+                            (d.Status == "Published" &&
+                             (d.DepartmentId == currentDeptId || d.DocumentShares.Any(s => s.DepartmentId == currentDeptId)))
                         );
                     }
-                    else return Ok(new { Data = new List<object>(), Meta = new { TotalCount = 0 } });
+                    else
+                    {
+                        return Ok(new { Data = new List<object>(), Meta = new { TotalCount = 0 } });
+                    }
                 }
 
-                // 2. LỌC
-                if (!string.IsNullOrEmpty(search)) query = query.Where(d => d.Title.ToLower().Contains(search.ToLower()));
-                if (folderId.HasValue && folderId.Value > 0) query = query.Where(d => d.FolderId == folderId.Value);
-                if (fromDate.HasValue) query = query.Where(d => d.CreatedAt >= DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc));
-                if (toDate.HasValue) query = query.Where(d => d.CreatedAt <= DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc));
+                // ================== LỌC THEO SEARCH/FOLDER/DATE ==================
+                if (!string.IsNullOrEmpty(search))
+                    query = query.Where(d => d.Title.ToLower().Contains(search.ToLower()));
 
-                // 3. PHÂN TRANG
+                if (folderId.HasValue && folderId.Value > 0)
+                    query = query.Where(d => d.FolderId == folderId.Value);
+
+                if (fromDate.HasValue)
+                    query = query.Where(d => d.CreatedAt >= DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc));
+
+                if (toDate.HasValue)
+                    query = query.Where(d => d.CreatedAt <= DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc));
+
+                // ================== PHÂN TRANG ==================
                 var totalCount = await query.CountAsync();
-                var docs = await query.OrderByDescending(d => d.CreatedAt).Skip((pageIndex - 1) * pageSize).Take(pageSize).ToListAsync();
+                var docs = await query.OrderByDescending(d => d.CreatedAt)
+                    .Skip((pageIndex - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync();
 
+                // ================== CHUẨN BỊ KẾT QUẢ ==================
                 var result = new List<object>();
                 foreach (var doc in docs)
                 {
@@ -103,7 +122,7 @@ namespace DocSecureV2.API.Controllers
                         doc.Title,
                         doc.Status,
                         Department = doc.Department?.Name ?? "Chưa phân loại",
-                        DepartmentId = doc.DepartmentId, // --- QUAN TRỌNG: Trả về ID phòng để UI check ---
+                        DepartmentId = doc.DepartmentId,
                         FolderName = doc.Folder?.Name ?? "Chưa phân loại",
                         FolderId = doc.FolderId,
                         DownloadUrl = "",
@@ -114,16 +133,77 @@ namespace DocSecureV2.API.Controllers
                         CreatedBy = doc.CreatedBy,
                         SharedDeptIds = sharedDeptIds,
                         Summary = doc.Summary,
-                        IsAnalyzed = doc.IsAnalyzed
+                        IsAnalyzed = doc.IsAnalyzed,
+                        IsDeleted = doc.IsDeleted
                     });
                 }
 
-                return Ok(new { Data = result, Meta = new { TotalCount = totalCount, PageIndex = pageIndex, PageSize = pageSize, TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize) } });
+                return Ok(new
+                {
+                    Data = result,
+                    Meta = new
+                    {
+                        TotalCount = totalCount,
+                        PageIndex = pageIndex,
+                        PageSize = pageSize,
+                        TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+                    }
+                });
             }
-            catch (Exception ex) { _logger.LogError(ex, "GetAll Error"); return StatusCode(500, "Lỗi server."); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetAll Error");
+                return StatusCode(500, "Lỗi server.");
+            }
         }
 
-        // --- SỬA LOGIC UPDATE (CHẶN NẾU KHÁC PHÒNG) ---
+
+        // ================== CREATE DOCUMENT ==================
+        [HttpPost]
+        public async Task<IActionResult> Create([FromForm] CreateDocumentDto request)
+        {
+            if (request.File == null || request.File.Length == 0)
+                return BadRequest("Lỗi file");
+
+            if (!Guid.TryParse(_currentUserService.UserId, out var userId))
+                return Unauthorized();
+
+            var currentUser = await _context.Users.FindAsync(userId);
+            int deptId = currentUser?.DepartmentId ?? 0;
+
+            if (User.IsInRole("Admin") && !string.IsNullOrEmpty(request.Department))
+            {
+                var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
+                if (dept != null) deptId = dept.Id;
+            }
+
+            if (deptId == 0) return BadRequest("Lỗi xác định phòng ban.");
+
+            using var stream = request.File.OpenReadStream();
+            var minioFileName = await _fileStorage.UploadFileAsync(stream, request.File.FileName, request.File.ContentType);
+
+            var newDoc = new Document
+            {
+                Id = Guid.NewGuid(),
+                Title = request.Title,
+                Status = request.Status,
+                MinioObjectName = minioFileName,
+                DepartmentId = deptId,
+                FolderId = request.FolderId,
+                FileSize = request.File.Length,
+                ContentType = request.File.ContentType,
+                CreatedBy = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.Documents.Add(newDoc);
+            await _context.SaveChangesAsync();
+            await LogAction(newDoc.Id, newDoc.Title, "CREATE", $"File: {request.File.FileName}");
+
+            return Ok(new { Message = "Thành công", DocId = newDoc.Id });
+        }
+
+        // ================== UPDATE DOCUMENT ==================
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateDocumentDto request)
         {
@@ -131,20 +211,17 @@ namespace DocSecureV2.API.Controllers
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
 
-            if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
+            if (!Guid.TryParse(_currentUserService.UserId, out var userId))
+                return Unauthorized();
 
-            // Lấy thông tin user mới nhất từ DB
             var currentUser = await _context.Users.FindAsync(userId);
             int userCurrentDeptId = currentUser?.DepartmentId ?? 0;
             bool isAdmin = User.IsInRole("Admin");
 
             if (!isAdmin)
             {
-                // Phải là người tạo
                 if (doc.CreatedBy != userId)
                     return StatusCode(403, "Bạn không có quyền sửa văn bản này.");
-
-                // VÀ Phải đang ở đúng phòng ban sở hữu văn bản
                 if (doc.DepartmentId != userCurrentDeptId)
                     return StatusCode(403, "Bạn đã chuyển phòng ban. Quyền chỉnh sửa tài liệu phòng ban cũ đã bị thu hồi.");
             }
@@ -163,14 +240,16 @@ namespace DocSecureV2.API.Controllers
             _context.Documents.Update(doc);
             await _context.SaveChangesAsync();
             await LogAction(doc.Id, doc.Title, "UPDATE", $"Cập nhật: '{oldTitle}' -> '{request.Title}'");
+
             return Ok(new { Message = "Cập nhật thành công" });
         }
 
-        // --- SỬA LOGIC SHARE (CHẶN NẾU KHÁC PHÒNG) ---
+        // ================== SHARE DOCUMENT ==================
         [HttpPost("share")]
         public async Task<IActionResult> ShareDocument([FromBody] ShareDocumentDto req)
         {
-            var doc = await _context.Documents.Include(d => d.DocumentShares).FirstOrDefaultAsync(d => d.Id == req.DocumentId);
+            var doc = await _context.Documents.Include(d => d.DocumentShares)
+                .FirstOrDefaultAsync(d => d.Id == req.DocumentId);
             if (doc == null) return NotFound();
 
             if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
@@ -183,8 +262,6 @@ namespace DocSecureV2.API.Controllers
             {
                 if (doc.CreatedBy != userId)
                     return StatusCode(403, "Bạn không có quyền chia sẻ văn bản này.");
-
-                // Chặn nếu khác phòng
                 if (doc.DepartmentId != userCurrentDeptId)
                     return StatusCode(403, "Bạn đã chuyển phòng ban. Quyền chia sẻ tài liệu phòng ban cũ đã bị thu hồi.");
             }
@@ -195,24 +272,36 @@ namespace DocSecureV2.API.Controllers
                 foreach (var deptId in req.DepartmentIds)
                 {
                     if (deptId == doc.DepartmentId) continue;
-                    _context.DocumentShares.Add(new DocumentShare { DocumentId = doc.Id, DepartmentId = deptId, SharedBy = userId, SharedAt = DateTime.UtcNow });
+                    _context.DocumentShares.Add(new DocumentShare
+                    {
+                        DocumentId = doc.Id,
+                        DepartmentId = deptId,
+                        SharedBy = userId,
+                        SharedAt = DateTime.UtcNow
+                    });
                 }
             }
+
             await _context.SaveChangesAsync();
             await LogAction(doc.Id, doc.Title, "SHARE", $"Cập nhật chia sẻ cho {req.DepartmentIds?.Count} phòng.");
+
             return Ok(new { Message = "Thành công" });
         }
 
-        // --- CÁC HÀM KHÁC GIỮ NGUYÊN ---
+        // ================== DOWNLOAD LINK ==================
         [HttpGet("{id}/download-link")]
         public async Task<IActionResult> GetDownloadLink(Guid id)
         {
-            var doc = await _context.Documents.Include(d => d.DocumentShares).FirstOrDefaultAsync(d => d.Id == id);
+            var doc = await _context.Documents.Include(d => d.DocumentShares)
+                .FirstOrDefaultAsync(d => d.Id == id);
             if (doc == null) return NotFound();
-            if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
 
-            // Check quyền tải thì lỏng hơn: Chỉ cần cùng phòng hoặc được share (kể cả đã chuyển phòng nhưng về lại phòng cũ vẫn tải được nếu published)
-            // Tuy nhiên logic dưới đây check theo phòng hiện tại của user
+            if (doc.IsDeleted)
+                return Forbid("Tài liệu đã bị xóa.");
+
+            if (!Guid.TryParse(_currentUserService.UserId, out var userId))
+                return Unauthorized();
+
             var currentUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
             int userDeptId = currentUser?.DepartmentId ?? 0;
             bool isAdmin = User.IsInRole("Admin");
@@ -223,77 +312,152 @@ namespace DocSecureV2.API.Controllers
                 bool isShared = doc.DocumentShares.Any(s => s.DepartmentId == userDeptId);
                 if (doc.Status != "Published" || (!isSameDept && !isShared)) return StatusCode(403);
             }
+
             await LogAction(doc.Id, doc.Title, "DOWNLOAD", "Tải xuống.");
             var url = await _fileStorage.GetPresignedUrlAsync(doc.MinioObjectName, true);
             return Ok(new { DownloadUrl = url });
         }
 
-        [HttpPost]
-        public async Task<IActionResult> Create([FromForm] CreateDocumentDto request)
-        {
-            // Logic Create giữ nguyên (luôn lấy phòng hiện tại)
-            if (request.File == null || request.File.Length == 0) return BadRequest("Lỗi file");
-            if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
 
-            var currentUser = await _context.Users.FindAsync(userId);
-            int deptId = currentUser?.DepartmentId ?? 0;
-
-            if (User.IsInRole("Admin") && !string.IsNullOrEmpty(request.Department))
-            {
-                var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
-                if (dept != null) deptId = dept.Id;
-            }
-            if (deptId == 0) return BadRequest("Lỗi xác định phòng ban.");
-
-            using var stream = request.File.OpenReadStream();
-            var minioFileName = await _fileStorage.UploadFileAsync(stream, request.File.FileName, request.File.ContentType);
-            var newDoc = new Document { Id = Guid.NewGuid(), Title = request.Title, Status = request.Status, MinioObjectName = minioFileName, DepartmentId = deptId, FolderId = request.FolderId, FileSize = request.File.Length, ContentType = request.File.ContentType, CreatedBy = userId, CreatedAt = DateTime.UtcNow };
-            _context.Documents.Add(newDoc); await _context.SaveChangesAsync();
-            await LogAction(newDoc.Id, newDoc.Title, "CREATE", $"File: {request.File.FileName}");
-            return Ok(new { Message = "Thành công", DocId = newDoc.Id });
-        }
-
+        // ================== SOFT DELETE & FORCE DELETE ==================
         [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete(Guid id)
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Delete(Guid id, [FromQuery] bool force = false)
         {
-            // Chỉ Admin xóa -> Giữ nguyên
-            if (!User.IsInRole("Admin")) return StatusCode(403);
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
-            _context.Documents.Remove(doc); await _context.SaveChangesAsync();
-            await LogAction(id, doc.Title, "DELETE", "Xóa vĩnh viễn.");
-            return Ok(new { Message = "Đã xóa" });
+
+            if (!force)
+            {
+                if (doc.IsDeleted)
+                    return BadRequest("Tài liệu đã được xóa mềm. Sử dụng force=true để xóa hẳn.");
+
+                doc.IsDeleted = true;
+                doc.DeletedAt = DateTime.UtcNow;
+                _context.Documents.Update(doc);
+                await _context.SaveChangesAsync();
+
+                await LogAction(id, doc.Title, "DELETE_SOFT", "Xóa mềm. Cần admin xác nhận xóa vĩnh viễn.");
+                return Ok(new { Message = "✅ Tài liệu đã bị xóa mềm. Sử dụng force=true để xóa vĩnh viễn." });
+            }
+
+            // Force delete
+            _context.Documents.Remove(doc);
+            await _context.SaveChangesAsync();
+            await LogAction(id, doc.Title, "DELETE_HARD", "Xóa vĩnh viễn.");
+            return Ok(new { Message = "✅ Tài liệu đã bị xóa vĩnh viễn." });
         }
 
+        // ================== VIEW SOFT-DELETED DOCUMENTS (ADMIN) ==================
+        [HttpGet("deleted")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetDeletedDocuments(
+            [FromQuery] int pageIndex = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? search = null)
+        {
+            var query = _context.Documents
+                .Include(d => d.Department)
+                .Include(d => d.Folder)
+                .Include(d => d.DocumentShares)
+                .Where(d => d.IsDeleted)
+                .AsQueryable();
+
+            if (!string.IsNullOrEmpty(search))
+                query = query.Where(d => d.Title.ToLower().Contains(search.ToLower()));
+
+            var totalCount = await query.CountAsync();
+
+            var docs = await query.OrderByDescending(d => d.DeletedAt)
+                .Skip((pageIndex - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var result = docs.Select(doc => new
+            {
+                doc.Id,
+                doc.Title,
+                doc.Status,
+                Department = doc.Department?.Name ?? "Chưa phân loại",
+                FolderName = doc.Folder?.Name ?? "Chưa phân loại",
+                DeletedAt = doc.DeletedAt?.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") ?? "",
+                doc.MinioObjectName,
+                doc.FileSize,
+                doc.ContentType,
+                doc.CreatedBy,
+            });
+
+            return Ok(new
+            {
+                Data = result,
+                Meta = new
+                {
+                    TotalCount = totalCount,
+                    PageIndex = pageIndex,
+                    PageSize = pageSize,
+                    TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+                }
+            });
+        }
+
+        // ================== RESTORE SOFT-DELETED DOCUMENT (ADMIN) ==================
+        [HttpPost("{id}/restore")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> RestoreSoftDeleted(Guid id)
+        {
+            var doc = await _context.Documents.FindAsync(id);
+            if (doc == null || !doc.IsDeleted)
+                return BadRequest("Tài liệu không tồn tại hoặc không bị xóa mềm");
+
+            doc.IsDeleted = false;
+            doc.DeletedAt = null;
+            _context.Documents.Update(doc);
+            await _context.SaveChangesAsync();
+
+            await LogAction(doc.Id, doc.Title, "RESTORE_SOFT", "Phục hồi tài liệu đã xóa mềm");
+            return Ok(new { Message = "✅ Tài liệu đã được phục hồi" });
+        }
+
+        // ================== AI ANALYZE DOCUMENT ==================
         [HttpPost("{id}/analyze")]
         public async Task<IActionResult> AnalyzeDocument(Guid id)
         {
-            // Logic AI giữ nguyên
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
-            if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary)) return Ok(new { Summary = doc.Summary, Cached = true });
+            if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary))
+                return Ok(new { Summary = doc.Summary, Cached = true });
+
             string summary = "";
             try
             {
                 var stream = await _fileStorage.GetFileStreamAsync(doc.MinioObjectName);
-                string prompt = doc.ContentType.StartsWith("image/") ? "Phân tích ảnh tóm tắt 3-5 ý." : $"Tóm tắt '{doc.Title}' 3-5 ý.";
+                string prompt = doc.ContentType.StartsWith("image/") ?
+                    "Phân tích ảnh tóm tắt 3-5 ý." :
+                    $"Tóm tắt '{doc.Title}' 3-5 ý.";
                 summary = await _aiService.AnalyzeContentAsync(stream, doc.ContentType, prompt);
             }
-            catch (Exception ex) { _logger.LogError(ex, "AI Error"); summary = "Lỗi phân tích."; }
-            doc.Summary = summary; doc.IsAnalyzed = true; await _context.SaveChangesAsync();
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "AI Error");
+                summary = "Lỗi phân tích.";
+            }
+
+            doc.Summary = summary;
+            doc.IsAnalyzed = true;
+            await _context.SaveChangesAsync();
+
             return Ok(new { Summary = summary, Cached = false });
         }
 
+        // ================== LOGS ==================
         [HttpGet("logs")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetLogs(
-    [FromQuery] int pageIndex = 1,
-    [FromQuery] int pageSize = 20,
-    [FromQuery] string? search = null)
+        public async Task<IActionResult> GetLogs([FromQuery] int pageIndex = 1,
+                                                 [FromQuery] int pageSize = 20,
+                                                 [FromQuery] string? search = null)
         {
             var query = _context.DocumentAuditLogs.AsQueryable();
 
-            // --- FILTER TÌM KIẾM ---
             if (!string.IsNullOrEmpty(search))
             {
                 search = search.ToLower();
@@ -322,17 +486,29 @@ namespace DocSecureV2.API.Controllers
             });
         }
 
-
+        // ================== LOG HELPER ==================
         private async Task LogAction(Guid docId, string title, string action, string details)
         {
             try
             {
                 Guid.TryParse(_currentUserService.UserId, out var userId);
                 var userName = User.Identity?.Name ?? "Unknown";
-                _context.DocumentAuditLogs.Add(new DocumentAuditLog { DocumentId = docId, DocumentTitle = title, Action = action, UserId = userId, UserName = userName, Details = details, Timestamp = DateTime.UtcNow });
+                _context.DocumentAuditLogs.Add(new DocumentAuditLog
+                {
+                    DocumentId = docId,
+                    DocumentTitle = title,
+                    Action = action,
+                    UserId = userId,
+                    UserName = userName,
+                    Details = details,
+                    Timestamp = DateTime.UtcNow
+                });
                 await _context.SaveChangesAsync();
             }
-            catch (Exception ex) { _logger.LogError(ex, "Lỗi log"); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi log");
+            }
         }
     }
 }

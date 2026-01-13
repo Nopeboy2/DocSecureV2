@@ -47,7 +47,8 @@ namespace DocSecureV2.Domain.Entities
 
         public bool IsAnalyzed { get; set; } = false; // Đánh dấu đã phân tích chưa
         // ---------------------
-
+        public bool IsDeleted { get; set; } = false;  // xóa mềm
+        public DateTime? DeletedAt { get; set; }
         public ICollection<DocumentShare> DocumentShares { get; set; } = new List<DocumentShare>();
     }
 }

@@ -55,7 +55,7 @@
                 <div class="col-md-6">
                     <label class="form-label fw-bold">Mật khẩu</label>
                     <div class="input-group has-validation">
-                        <input type="password" id="password" class="form-control" placeholder="6+ ký tự" required>
+                        <input type="password" id="password" class="form-control" placeholder="" required>
                         <button class="btn btn-outline-secondary bg-white" type="button" onclick="togglePassword('password', this)">
                             <i class="bi bi-eye"></i>
                         </button>
@@ -93,6 +93,16 @@
 
 @section Scripts {
     <script>
+        function validatePassword(password) {
+            const errors = [];
+            if (password.length < 8) errors.push("Mật khẩu phải ít nhất 8 ký tự");
+            if (!/[A-Z]/.test(password)) errors.push("Phải có ít nhất 1 chữ hoa");
+            if (!/[a-z]/.test(password)) errors.push("Phải có ít nhất 1 chữ thường");
+            if (!/[0-9]/.test(password)) errors.push("Phải có ít nhất 1 số");
+            if (!/[!@@#$%^&*(),.?\":{}|<>]/.test(password)) errors.push("Phải có ít nhất 1 ký tự đặc biệt");
+            return errors;
+        }
+
         function togglePassword(fieldId, btn) {
             const input = document.getElementById(fieldId);
             const icon = btn.querySelector('i');
@@ -109,26 +119,38 @@
 
         loadDepartments();
 
-        async function loadDepartments() {
+                async function loadDepartments() {
             const select = document.getElementById('department');
+            const token = localStorage.getItem('token'); // nếu có token
             try {
-                const res = await fetch('/api/Departments');
+                console.log("Fetching departments from API...");
+                const res = await fetch('/api/Departments?page=1&pageSize=1000', {
+                    headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+                });
+
+                console.log("Response status:", res.status);
                 if (res.ok) {
-                    const depts = await res.json();
+                    const responseJson = await res.json();
+                    console.log("Response JSON:", responseJson);
+
+                    const depts = responseJson.data || responseJson;
+
                     select.innerHTML = '<option value="">-- Chọn phòng ban --</option>';
                     depts.forEach(d => {
-                        const name = d.name || d.Name;
-                        if (name === 'Ban Quan Tri' || name === 'Ban Quản Trị') return;
+                        console.log("Adding department:", d);
+                        if (d.name === 'Ban Quan Tri' || d.name === 'Ban Quản Trị') return;
                         const opt = document.createElement('option');
-                        opt.value = name;
-                        opt.text = name;
+                        opt.value = d.id;
+                        opt.text = d.name;
                         select.appendChild(opt);
                     });
                 } else {
+                    const text = await res.text();
+                    console.error("Failed to fetch departments. Status:", res.status, "Text:", text);
                     select.innerHTML = '<option value="">Lỗi tải dữ liệu</option>';
                 }
             } catch (err) {
-                console.error(err);
+                console.error("Exception while fetching departments:", err);
                 select.innerHTML = '<option value="">Lỗi kết nối</option>';
             }
         }
@@ -163,7 +185,11 @@
             if (!password) { showError('password', 'Vui lòng nhập mật khẩu'); hasError = true; }
             if (password !== confirm) { showError('confirmPassword', 'Mật khẩu không khớp'); hasError = true; }
             if (!department) { showError('department', 'Vui lòng chọn phòng ban'); hasError = true; }
-
+                const passwordErrors = validatePassword(password);
+        if (passwordErrors.length > 0) {
+            showError('password', passwordErrors.join(', '));
+            hasError = true;
+        }
             if (hasError) return;
 
             const btn = document.getElementById('btnRegister');
@@ -178,40 +204,50 @@
                 Department: department
             };
 
-            try {
-                const res = await fetch('/api/Auth/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                    try {
+            const res = await fetch('/api/Auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
 
-                if (res.ok) {
-                    alert('✅ Đăng ký thành công! Vui lòng đăng nhập.');
-                    window.location.href = '/Login';
-                } else {
-                    const contentType = res.headers.get("content-type");
-                    if (contentType && contentType.indexOf("application/json") !== -1) {
-                        const data = await res.json();
-                        if (data.errors) {
-                            if (data.errors.Email) showError('email', data.errors.Email[0]);
-                            if (data.errors.Password) showError('password', data.errors.Password[0]);
-                            if (data.errors.FullName) showError('fullName', data.errors.FullName[0]);
-                        } else {
-                            alert("Lỗi: " + JSON.stringify(data));
-                        }
-                    } else {
-                        const text = await res.text();
-                        if (text.includes("Email")) showError('email', text.replace(/['"]+/g, ''));
-                        else alert('❌ Lỗi: ' + text);
+                    let data;
+        try {
+            data = await res.json(); // parse JSON ngay cả khi lỗi
+        } catch {
+            data = null;
+        }
+
+        if (res.ok) {
+            alert('✅ Đăng ký thành công!');
+            window.location.href = '/Login';
+        } else {
+            if (data && data.errors) {
+                for (const field in data.errors) {
+                    const message = data.errors[field][0];
+                    switch (field) {
+                        case 'FullName': showError('fullName', message); break;
+                        case 'Email': showError('email', message); break; // <-- đây
+                        case 'Password': showError('password', message); break;
+                        case 'ConfirmPassword': showError('confirmPassword', message); break;
+                        case 'Department': showError('department', message); break;
+                        default: alert(message);
                     }
                 }
-            } catch (err) {
-                console.error(err);
-                alert('Lỗi kết nối server!');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
+            } else if (data && data.title) {
+                alert('❌ ' + data.title);
+            } else {
+                alert('❌ Lỗi server hoặc email đã tồn tại');
             }
+        }
+        } catch (err) {
+            console.error(err);
+            alert('❌ Lỗi kết nối server!');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        }
+
         });
     </script>
 }
