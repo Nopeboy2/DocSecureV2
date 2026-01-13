@@ -19,4 +19,7 @@
 	    <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	  </PackageReference>
 	</ItemGroup>
+	<ItemGroup>
+	  <ProjectReference Include="..\DocSecureV2.Domain\DocSecureV2.Domain.csproj" />
+	</ItemGroup>
 </Project>

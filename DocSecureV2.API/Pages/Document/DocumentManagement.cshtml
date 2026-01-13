@@ -35,7 +35,7 @@
                 </div>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label fw-bold small">Kho tài liệu</label>
                 <select id="filterFolder" class="form-select"></select>
             </div>
@@ -55,6 +55,12 @@
                     <i class="bi bi-search"></i>
                 </button>
             </div>
+            <div class="col-md-1 d-grid">
+                <button class="btn btn-outline-secondary fw-bold" onclick="resetFilters()">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                </button>
+            </div>
+
         </div>
     </div>
 </div>
@@ -67,7 +73,7 @@
                     <th>Tiêu đề / Ngày tạo</th>
                     <th>Kho</th>
                     <th>Phòng ban</th>
-                    <th class="text-center">Tóm tắt AI</th>
+                    <th class="text-center">AI tóm tắt nội dung </th>
                     <th>Trạng thái</th>
                     <th class="text-end">Hành động</th>
                 </tr>
@@ -332,7 +338,7 @@
                         const safeSummary = encodeURIComponent(doc.summary).replace(/'/g, "%27");
                         aiBadge = `<button class="btn btn-sm btn-light border border-warning text-warning fw-bold shadow-sm" onclick="showAiResult('${safeTitleEncoded}', '${safeSummary}')" title="Xem tóm tắt"><i class="bi bi-stars"></i> Xem</button>`;
                     } else {
-                        aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Analyze</button>`;
+                        aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Tóm tắt </button>`;
                     }
 
                     tbody.innerHTML += `
@@ -403,7 +409,42 @@
             aiModal.show();
         }
 
-        async function downloadFile(docId) { try { const res = await fetch(`/api/Documents/${docId}/download-link`, { headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { const data = await res.json(); if(data.downloadUrl) window.open(data.downloadUrl, '_blank'); else Swal.fire('Lỗi', 'Không tìm thấy file.', 'error'); } else { const txt = await res.text(); Swal.fire('Từ chối', txt, 'error'); } } catch (e) { Swal.fire('Lỗi', 'Lỗi kết nối server', 'error'); } }
+                async function downloadFile(docId) {
+            try {
+                // Gọi API lấy link
+                const res = await fetch(`/api/Documents/${docId}/download-link`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+
+                    if (data.downloadUrl) {
+                        // --- PHẦN SỬA ĐỔI: Dùng thẻ A thay vì window.open ---
+                        const link = document.createElement('a');
+                        link.href = data.downloadUrl;
+
+                        // Thuộc tính download gợi ý trình duyệt tải về thay vì mở tab mới
+                        // (Lưu ý: Chỉ hoạt động tốt nếu URL cùng domain hoặc server có header Content-Disposition)
+                        link.setAttribute('download', '');
+                        link.setAttribute('target', '_blank'); // Dự phòng nếu file là PDF muốn xem trước
+
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        // ----------------------------------------------------
+                    } else {
+                        Swal.fire('Lỗi', 'Không tìm thấy file.', 'error');
+                    }
+                } else {
+                    const txt = await res.text();
+                    Swal.fire('Từ chối', txt, 'error');
+                }
+            } catch (e) {
+                console.error(e);
+                Swal.fire('Lỗi', 'Lỗi kết nối server', 'error');
+            }
+        }
         function openShareModal(docId, title, owningDept, sharedIdsRaw) { document.getElementById('shareDocId').value = docId; document.getElementById('shareDocTitle').innerText = title; const container = document.getElementById('deptCheckboxes'); container.innerHTML = ''; let sharedIds = []; try { sharedIds = JSON.parse(sharedIdsRaw); } catch(e) {} allDeptsCache.forEach(d => { if(d.name === 'Ban Quan Tri' || d.name === 'Ban Quản Trị') return; const isOwner = d.name === owningDept; const isChecked = isOwner || sharedIds.includes(d.id) ? 'checked' : ''; const isDisabled = isOwner ? 'disabled' : ''; const labelText = isOwner ? `${d.name} (Phòng sở hữu)` : d.name; const labelColor = isOwner ? 'text-success fw-bold' : ''; container.innerHTML += `<div class="form-check p-2 border-bottom"><input class="form-check-input dept-check" type="checkbox" value="${d.id}" id="chk_${d.id}" ${isChecked} ${isDisabled}><label class="form-check-label w-100 ${labelColor}" style="cursor:pointer; user-select:none" for="chk_${d.id}">${labelText}</label></div>`; }); shareModal.show(); }
         async function submitShare() { const docId = document.getElementById('shareDocId').value; const checkboxes = document.querySelectorAll('.dept-check:checked:not(:disabled)'); const deptIds = Array.from(checkboxes).map(cb => parseInt(cb.value)); const btn = document.querySelector('#shareModal .btn-info'); const txt = btn.innerText; btn.disabled = true; btn.innerText = 'Đang lưu...'; try { const res = await fetch('/api/Documents/share', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId: docId, departmentIds: deptIds }) }); if(res.ok) { Swal.fire('Thành công', 'Đã cập nhật chia sẻ.', 'success'); shareModal.hide(); loadDocs(currentPage); } else { Swal.fire('Lỗi', await res.text(), 'error'); } } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); } finally { btn.disabled = false; btn.innerText = txt; } }
         function formatDateFixed(dateString) { if (!dateString) return ''; const d = new Date(dateString); if (isNaN(d.getTime())) return dateString; const day = String(d.getDate()).padStart(2, '0'); const month = String(d.getMonth() + 1).padStart(2, '0'); const year = d.getFullYear(); return `${day}/${month}/${year}`; }
@@ -453,5 +494,20 @@
                 console.error('loadFolders exception:', e);
             }
         }
+        function resetFilters() {
+            // Xóa từ khóa
+            document.getElementById('searchTitle').value = '';
+            // Reset kho
+            document.getElementById('filterFolder').value = '';
+            // Reset ngày
+            document.getElementById('filterFromDate').value = '';
+            document.getElementById('filterToDate').value = '';
+            // Reset số bản ghi (tùy chọn)
+            document.getElementById('pageSize').value = '10';
+            // Load lại bảng từ trang 1
+            currentPage = 1;
+            loadDocs(1, false);
+        }
+
     </script>
 }

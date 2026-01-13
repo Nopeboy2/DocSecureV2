@@ -4,73 +4,98 @@
     ViewData["Title"] = "Đăng ký tài khoản";
 }
 
-<div class="row justify-content-center mt-5">
-    <div class="col-md-5">
-        <div class="card p-4 shadow border-0 rounded-3">
-            <h3 class="text-center mb-3 text-success fw-bold">📝 Đăng Ký Tài Khoản</h3>
+<style>
+    /* Background hình ảnh và lớp phủ tối */
+    .login-layout-body {
+        background: url('https://images.unsplash.com/photo-1450101499163-c8848c66ca85?q=80&w=2070&auto=format&fit=crop') no-repeat center center fixed !important;
+        background-size: cover !important;
+        position: relative;
+    }
 
-            <form id="registerForm" novalidate>
+        .login-layout-body::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: -1;
+        }
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Họ và Tên</label>
-                    <input type="text" id="fullName" class="form-control" placeholder="Nhập họ tên..." required>
-                    <div class="invalid-feedback" id="error_fullName"></div>
-                </div>
+    /* Hiệu ứng kính mờ (Glassmorphism) */
+    .login-card {
+        background: rgba(255, 255, 255, 0.95) !important;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
+    }
+</style>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Email</label>
-                    <input type="email" id="email" class="form-control" placeholder="vidu@gmail.com" required>
-                    <div class="invalid-feedback" id="error_email"></div>
-                </div>
+<div class="card border-0 rounded-4 login-card mx-auto mt-5" style="width: 100%; max-width: 500px;">
+    <div class="card-body p-5">
 
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold">Mật khẩu</label>
-                        <div class="input-group has-validation">
-                            <input type="password" id="password" class="form-control" placeholder="6+ ký tự" required>
-                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password', this)">
-                                <i class="bi bi-eye"></i>
-                            </button>
-                            <div class="invalid-feedback" id="error_password"></div>
-                        </div>
+        <h3 class="text-center mb-4 text-success fw-bold">📝 Đăng Ký Tài Khoản</h3>
+
+        <form id="registerForm" novalidate>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Họ và Tên</label>
+                <input type="text" id="fullName" class="form-control" placeholder="Nhập họ tên..." required>
+                <div class="invalid-feedback" id="error_fullName"></div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Email</label>
+                <input type="email" id="email" class="form-control" placeholder="vidu@gmail.com" required>
+                <div class="invalid-feedback" id="error_email"></div>
+            </div>
+
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-bold">Mật khẩu</label>
+                    <div class="input-group has-validation">
+                        <input type="password" id="password" class="form-control" placeholder="6+ ký tự" required>
+                        <button class="btn btn-outline-secondary bg-white" type="button" onclick="togglePassword('password', this)">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                        <div class="invalid-feedback" id="error_password"></div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold">Nhập lại MK</label>
-                        <div class="input-group has-validation">
-                            <input type="password" id="confirmPassword" class="form-control" required>
-                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('confirmPassword', this)">
-                                <i class="bi bi-eye"></i>
-                            </button>
-                            <div class="invalid-feedback" id="error_confirmPassword"></div>
-                        </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold">Nhập lại MK</label>
+                    <div class="input-group has-validation">
+                        <input type="password" id="confirmPassword" class="form-control" required>
+                        <button class="btn btn-outline-secondary bg-white" type="button" onclick="togglePassword('confirmPassword', this)">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                        <div class="invalid-feedback" id="error_confirmPassword"></div>
                     </div>
                 </div>
+            </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Phòng ban</label>
-                    <select id="department" class="form-select" required>
-                        <option value="">-- Đang tải danh sách... --</option>
-                    </select>
-                    <div class="invalid-feedback" id="error_department">Vui lòng chọn phòng ban.</div>
-                </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Phòng ban</label>
+                <select id="department" class="form-select" required>
+                    <option value="">-- Đang tải danh sách... --</option>
+                </select>
+                <div class="invalid-feedback" id="error_department">Vui lòng chọn phòng ban.</div>
+            </div>
 
-                <button type="submit" id="btnRegister" class="btn btn-success w-100 fw-bold">Đăng Ký Ngay</button>
+            <button type="submit" id="btnRegister" class="btn btn-success w-100 fw-bold btn-lg shadow-sm">Đăng Ký Ngay</button>
 
-                <div class="mt-3 text-center">
-                    <a href="/Login" class="text-decoration-none">Đã có tài khoản? <span class="fw-bold">Đăng nhập</span></a>
-                </div>
-            </form>
-        </div>
+            <div class="mt-4 text-center">
+                <a href="/Login" class="text-decoration-none text-muted">Đã có tài khoản? <span class="fw-bold text-success">Đăng nhập</span></a>
+            </div>
+        </form>
     </div>
 </div>
 
 @section Scripts {
     <script>
-        // 1. Hàm bật/tắt hiển thị mật khẩu
         function togglePassword(fieldId, btn) {
             const input = document.getElementById(fieldId);
             const icon = btn.querySelector('i');
-
             if (input.type === 'password') {
                 input.type = 'text';
                 icon.classList.remove('bi-eye');
@@ -82,22 +107,18 @@
             }
         }
 
-        // 2. Tải danh sách phòng ban từ API
         loadDepartments();
 
         async function loadDepartments() {
             const select = document.getElementById('department');
             try {
                 const res = await fetch('/api/Departments');
-
                 if (res.ok) {
                     const depts = await res.json();
                     select.innerHTML = '<option value="">-- Chọn phòng ban --</option>';
-
                     depts.forEach(d => {
                         const name = d.name || d.Name;
                         if (name === 'Ban Quan Tri' || name === 'Ban Quản Trị') return;
-
                         const opt = document.createElement('option');
                         opt.value = name;
                         opt.text = name;
@@ -112,7 +133,6 @@
             }
         }
 
-        // --- CÁC HÀM XỬ LÝ GIAO DIỆN ---
         function showError(elementId, message) {
             const input = document.getElementById(elementId);
             const errorDiv = document.getElementById('error_' + elementId);
@@ -127,7 +147,6 @@
             document.querySelectorAll('.invalid-feedback').forEach(el => el.innerText = '');
         }
 
-        // 3. Xử lý Submit
         document.getElementById('registerForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             clearErrors();
@@ -138,7 +157,6 @@
             const confirm = document.getElementById('confirmPassword').value;
             const department = document.getElementById('department').value;
 
-            // Validate
             let hasError = false;
             if (!fullName) { showError('fullName', 'Vui lòng nhập họ tên'); hasError = true; }
             if (!email) { showError('email', 'Vui lòng nhập email'); hasError = true; }

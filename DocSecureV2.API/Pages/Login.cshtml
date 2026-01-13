@@ -241,7 +241,7 @@
                     document.getElementById('twoFaForm').classList.remove('d-none');
                     document.getElementById('loginSubtitle').innerText = "Xác thực hai lớp (2FA)";
                     document.getElementById('pinCode').focus();
-                    startTimer(60);
+                    setTimeout(() => startTimer(60), 50);
                 } else {
                     finishLogin(data.token);
                 }
@@ -298,7 +298,7 @@
             const btnResend = document.getElementById('btnResend');
             if (btnResend.disabled) return;
 
-            btnResend.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang gửi...';
+            btnResend.disabled = true;
 
             try {
                 const res = await fetch('/api/Auth/resend-2fa', {
@@ -320,30 +320,60 @@
 
         // HÀM ĐẾM NGƯỢC
         function startTimer(duration) {
-            let timer = duration;
-            const btnResend = document.getElementById('btnResend');
-            const counterDisplay = document.getElementById('countdown');
+            console.log('▶ startTimer:', duration);
 
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+
+            const btnResend = document.getElementById('btnResend');
+            const counter = document.getElementById('countdown');
+
+            console.log('btnResend:', btnResend);
+            console.log('counter:', counter);
+
+            if (!btnResend || !counter) {
+                console.error('❌ countdown DOM đã bị mất');
+                return;
+            }
+
+            let timer = duration;
+
+            counter.textContent = timer;
             btnResend.disabled = true;
             btnResend.classList.add('text-muted');
             btnResend.classList.remove('text-primary');
 
-            clearInterval(countdownInterval);
-            countdownInterval = setInterval(function () {
-                counterDisplay.textContent = timer;
-                btnResend.innerHTML = `Gửi lại mã (${timer}s)`;
+            countdownInterval = setInterval(() => {
 
-                if (--timer < 0) {
+                if (document.getElementById('twoFaForm').classList.contains('d-none')) {
                     clearInterval(countdownInterval);
+                    countdownInterval = null;
+                    return;
+                }
+
+                timer--;
+                counter.textContent = timer;
+
+                if (timer <= 0) {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+
                     btnResend.disabled = false;
-                    btnResend.innerHTML = `<i class="bi bi-arrow-repeat"></i> Gửi lại mã ngay`;
                     btnResend.classList.remove('text-muted');
                     btnResend.classList.add('text-primary');
+
+                    console.log('✅ timer finished');
                 }
+
             }, 1000);
         }
 
-        // HÀM HOÀN TẤT ĐĂNG NHẬP
+
+
+
+                // HÀM HOÀN TẤT ĐĂNG NHẬP
         function finishLogin(token) {
             localStorage.setItem('token', token);
             // Hiệu ứng chuyển trang mượt
@@ -353,13 +383,44 @@
             }, 500);
         }
 
-        // HÀM QUAY LẠI BƯỚC 1
-        function backToLogin() {
+                function backToLogin() {
+
+            // Ẩn 2FA – hiện login
             document.getElementById('twoFaForm').classList.add('d-none');
             document.getElementById('loginForm').classList.remove('d-none');
+
+            // Reset UI
             document.getElementById('loginSubtitle').innerText = "Đăng nhập hệ thống quản lý";
-            document.getElementById('password').value = ''; // Xóa pass để an toàn
+            document.getElementById('password').value = '';
+            document.getElementById('pinCode').value = '';
             document.getElementById('errorAlert').classList.add('d-none');
+
+            // 🔥 RESET LOGIN BUTTON (QUAN TRỌNG NHẤT)
+            const btn = document.getElementById('btnLogin');
+            const txt = document.getElementById('btnText');
+            const spin = document.getElementById('btnSpinner');
+
+            btn.disabled = false;
+            txt.innerText = 'Tiếp tục';
+            spin.classList.add('d-none');
+
+            // 🔥 RESET TIMER
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+
+            document.getElementById('countdown').textContent = '60';
+
+            const btnResend = document.getElementById('btnResend');
+            btnResend.disabled = true;
+            btnResend.classList.add('text-muted');
+            btnResend.classList.remove('text-primary');
+
+            tempToken = "";
         }
+
+
+
     </script>
 }

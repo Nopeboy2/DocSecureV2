@@ -10,10 +10,19 @@
             <h5 class="mb-0 text-primary fw-bold"><i class="bi bi-clock-history me-2"></i> Lịch sử hoạt động</h5>
             <small class="text-muted">Theo dõi các hành động quan trọng trong hệ thống</small>
         </div>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadLogs(1)">
-            <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
-        </button>
+
+        <div class="d-flex align-items-center">
+            <div class="input-group ms-3" style="width: 300px;">
+                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="searchKeyword" class="form-control border-start-0"
+                       placeholder="Tìm kiếm người thực hiện hoặc tài liệu..." onkeyup="handleSearch()">
+            </div>
+            <button class="btn btn-sm btn-outline-secondary ms-2" onclick="resetFilters()">
+                <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+            </button>
+        </div>
     </div>
+
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-striped table-hover mb-0 align-middle">
@@ -70,11 +79,11 @@
 
         async function loadLogs(page) {
             if (page) currentPage = page;
-
+            const keyword = document.getElementById('searchKeyword')?.value || '';
             try {
                 // Gọi API lấy log có phân trang
-                const res = await fetch(`/api/Documents/logs?pageIndex=${currentPage}&pageSize=${pageSize}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                const res = await fetch(`/api/Documents/logs?pageIndex=${currentPage}&pageSize=${pageSize}&search=${encodeURIComponent(keyword)}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
                 });
 
                 if (res.ok) {
@@ -180,5 +189,21 @@
             const nextDisabled = meta.pageIndex === meta.totalPages ? 'disabled' : '';
             ul.innerHTML += `<li class="page-item ${nextDisabled}"><button class="page-link" onclick="loadLogs(${meta.pageIndex + 1})">&raquo;</button></li>`;
         }
+
+        let searchTimeout = null; // debounce timer
+
+        function handleSearch() {
+            if (searchTimeout) clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                currentPage = 1; // Reset về trang 1 khi tìm kiếm
+                loadLogs(currentPage);
+            }, 500);
+        }
+        function resetFilters() {
+            document.getElementById('searchKeyword').value = '';
+            currentPage = 1;
+            loadLogs(currentPage);
+        }
+
     </script>
 }

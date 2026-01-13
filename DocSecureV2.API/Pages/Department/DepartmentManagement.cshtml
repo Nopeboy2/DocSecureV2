@@ -28,7 +28,7 @@
 <div class="card p-3 shadow-sm border-0">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="text-primary mb-0"><i class="bi bi-building"></i> Danh sách phòng ban</h5>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadDepts(currentPage)">
+        <button class="btn btn-sm btn-outline-secondary" onclick="resetFilters()">
             <i class="bi bi-arrow-clockwise"></i> Tải lại
         </button>
     </div>
@@ -422,5 +422,16 @@
             document.getElementById('modalTitle').innerText = '➕ Thêm phòng ban mới';
             document.getElementById('btnSubmit').innerText = 'Lưu thông tin';
         }
+        function resetFilters() {
+            // Reset từ khóa tìm kiếm
+            document.getElementById('searchKeyword').value = '';
+            // Reset pageSize về mặc định nếu muốn
+            document.getElementById('pageSize').value = '10';
+            // Quay về trang 1
+            currentPage = 1;
+            // Load lại danh sách
+            loadDepts(currentPage);
+        }
+
     </script>
 }
