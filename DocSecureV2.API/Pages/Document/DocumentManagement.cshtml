@@ -60,7 +60,12 @@
                     <i class="bi bi-arrow-counterclockwise"></i> Reset
                 </button>
             </div>
-
+            <div class="col-md-2 d-flex align-items-center mt-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="showDeleted" onchange="loadDocs(1)">
+                    <label class="form-check-label small text-danger" for="showDeleted">Hiển thị đã xóa</label>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -216,6 +221,11 @@
         } catch(e) {}
 
         document.addEventListener('DOMContentLoaded', function() {
+                // Ẩn checkbox nếu không phải Admin
+        if (userRole !== 'Admin') {
+            const showDeletedDiv = document.getElementById('showDeleted')?.closest('.col-md-2');
+            if (showDeletedDiv) showDeletedDiv.remove(); // loại bỏ hẳn khỏi DOM
+        }
             var m1 = document.getElementById('uploadModal'); if(m1) uploadModal = new bootstrap.Modal(m1);
             var m2 = document.getElementById('shareModal'); if(m2) shareModal = new bootstrap.Modal(m2);
             var m3 = document.getElementById('aiModal'); if(m3) aiModal = new bootstrap.Modal(m3);
@@ -229,38 +239,54 @@
             ]);
             loadDocs(1, false);
         }
+                document.getElementById('showDeleted')?.addEventListener('change', () => {
+            const isChecked = document.getElementById('showDeleted').checked;
+            console.log('showDeleted checked:', isChecked);
+            loadDocs(1); // vẫn gọi như cũ
+        });
 
+        // Trong loadDocs, log URL và dữ liệu trả về
         async function loadDocs(page, checkDate = true) {
             if (page) currentPage = page;
+
             const search = document.getElementById('searchTitle').value;
             const folderId = document.getElementById('filterFolder').value;
             const fromDate = document.getElementById('filterFromDate').value;
             const toDate = document.getElementById('filterToDate').value;
-            const pageSize = document.getElementById('pageSize').value; // Lấy từ dropdown
+            const pageSize = document.getElementById('pageSize').value;
+            const isShowDeleted = document.getElementById('showDeleted')?.checked || false;
 
-            document.getElementById('docTable').innerHTML = '';
-
-            let url = `/api/Documents?pageIndex=${currentPage}&pageSize=${pageSize}&search=${encodeURIComponent(search)}`;
+            let url = `/api/Documents?pageIndex=${currentPage}&pageSize=${pageSize}`;
+            if (search) url += `&search=${encodeURIComponent(search)}`;
             if (folderId) url += `&folderId=${folderId}`;
             if (fromDate) url += `&fromDate=${fromDate}T00:00:00`;
             if (toDate) url += `&toDate=${toDate}T23:59:59`;
+            if (isShowDeleted) url += `&showDeleted=true`;
+
+            console.log('Loading documents from URL:', url);
 
             try {
                 const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
-                if (res.status === 401) { window.location.href = '/Login'; return; }
+                if (res.status === 401) { console.log('Unauthorized'); window.location.href = '/Login'; return; }
                 if (res.ok) {
                     const responseJson = await res.json();
+                    console.log('Documents response:', responseJson);
+
                     let docs = responseJson.data || [];
                     let meta = responseJson.meta;
-                    if (Array.isArray(responseJson)) docs = responseJson;
 
-                    renderTable(docs);
+                    // Render table với log số lượng document
+                    console.log('Number of documents fetched:', docs.length, 'showDeleted:', isShowDeleted);
+
+                    renderTable(docs, isShowDeleted);
+
                     if (meta) renderPagination(meta);
                     else document.getElementById('paginationArea').classList.add('d-none');
+                } else {
+                    console.error('Failed to load documents:', res.status);
                 }
-            } catch (err) { console.error(err); }
+            } catch (err) { console.error('loadDocs error:', err); }
         }
-
         async function loadDepartments() {
             try {
                 const res = await fetch('/api/Departments?page=1&pageSize=1000', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -281,48 +307,54 @@
         }
 
         // --- RENDER TABLE (ĐÃ FIX LỖI TITLE VÀ SUMMARY) ---
-        function renderTable(docs) {
+                function renderTable(docs, isShowDeleted = false) {
             const tbody = document.getElementById('docTable');
             const noData = document.getElementById('noData');
             tbody.innerHTML = '';
 
+            if(isShowDeleted) docs = docs.filter(d => d.isDeleted);
+
             if (!docs || docs.length === 0) {
                 noData.classList.remove('d-none');
+                return;
             } else {
                 noData.classList.add('d-none');
-                docs.forEach(doc => {
-                    const folderName = doc.folderName && doc.folderName !== "Chưa phân loại"
-                        ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-10">${doc.folderName}</span>`
-                        : `<span class="text-muted small">--</span>`;
+            }
 
-                    const ext = (doc.minioObjectName || "").split('.').pop().toLowerCase();
-                    const isView = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
+            docs.forEach(doc => {
+                const folderName = doc.folderName && doc.folderName !== "Chưa phân loại"
+                    ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-10">${doc.folderName}</span>`
+                    : `<span class="text-muted small">--</span>`;
 
-                    // --- MÃ HÓA AN TOÀN CHO JAVASCRIPT ---
-                    // Dùng encodeURIComponent để tránh lỗi dấu nháy đơn, kép
-                    const safeTitleEncoded = encodeURIComponent(doc.title || "");
-                    const safeTitleForOldFunc = (doc.title||"").replace(/'/g, "\\'"); // Cho các hàm cũ
+                const ext = (doc.minioObjectName || "").split('.').pop().toLowerCase();
+                const isView = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
 
-                    const safeDept = (doc.department||"").replace(/'/g, "\\'");
-                    const fid = doc.folderId || "";
-                    const rawDate = doc.createdDateStr || doc.createdAt || doc.CreatedAt;
-                    const dateStr = rawDate.includes('/') ? rawDate : formatDateFixed(rawDate);
+                const safeTitleEncoded = encodeURIComponent(doc.title || "");
+                const safeTitleForOldFunc = (doc.title||"").replace(/'/g, "\\'");
+                const safeDept = (doc.department||"").replace(/'/g, "\\'");
+                const fid = doc.folderId || "";
+                const rawDate = doc.createdDateStr || doc.createdAt || doc.CreatedAt;
+                const dateStr = rawDate.includes('/') ? rawDate : formatDateFixed(rawDate);
 
-                    const viewBtn = isView
-                        ? `<a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info" title="Xem"><i class="bi bi-eye"></i></a>`
-                        : `<button class="btn btn-sm btn-light border text-muted" disabled><i class="bi bi-eye-slash"></i></button>`;
-                    const downBtn = `<button class="btn btn-sm btn-outline-primary" onclick="downloadFile('${doc.id}')" title="Tải xuống"><i class="bi bi-download"></i></button>`;
+                const viewBtn = isView
+                    ? `<a href="${doc.previewUrl}" target="_blank" class="btn btn-sm btn-outline-info" title="Xem"><i class="bi bi-eye"></i></a>`
+                    : `<button class="btn btn-sm btn-light border text-muted" disabled><i class="bi bi-eye-slash"></i></button>`;
+                    const downBtn = (!doc.isDeleted) // hoặc (!doc.isDeleted || isAdmin)
+                    ? `<button class="btn btn-sm btn-outline-primary" onclick="downloadFile('${doc.id}')" title="Tải xuống"><i class="bi bi-download"></i></button>`
+                    : '';
 
-                    let isOwner = doc.createdBy && currentUserId && doc.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase();
-                    let isAdmin = userRole === 'Admin';
-                    let isSameDept = false;
-                    if (userDeptId && doc.departmentId) isSameDept = userDeptId.toString() === doc.departmentId.toString();
+                let isOwner = doc.createdBy && currentUserId && doc.createdBy.toString().toLowerCase() === currentUserId.toString().toLowerCase();
+                let isAdmin = userRole === 'Admin';
+                let isSameDept = false;
+                if (userDeptId && doc.departmentId) isSameDept = userDeptId.toString() === doc.departmentId.toString();
 
-                    let canEdit = isAdmin || (isOwner && isSameDept);
-                    let canShare = isAdmin || (isOwner && isSameDept);
-                    let canDelete = isAdmin;
+                let canEdit = isAdmin || (isOwner && isSameDept);
+                let canShare = isAdmin || (isOwner && isSameDept);
+                let canDelete = isAdmin;
 
-                    let editBtn = ``, delBtn = ``, shareBtn = ``;
+                // Nút chỉnh sửa / chia sẻ / xóa
+                let editBtn = ``, delBtn = ``, shareBtn = ``;
+                if (!isShowDeleted) {
                     if (canEdit) editBtn = `<button class="btn btn-sm btn-outline-warning" onclick="editDoc('${doc.id}', '${safeTitleForOldFunc}', '${safeDept}', '${doc.status}', '${fid}')" title="Sửa"><i class="bi bi-pencil"></i></button>`;
                     if (canDelete) delBtn = `<button class="btn btn-sm btn-outline-danger" onclick="deleteDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Xóa"><i class="bi bi-trash"></i></button>`;
                     if (canShare) {
@@ -330,36 +362,42 @@
                         const safeJson = sharedIdsJson.replace(/"/g, "&quot;");
                         shareBtn = `<button class="btn btn-sm btn-outline-info" onclick="openShareModal('${doc.id}', '${safeTitleForOldFunc}', '${safeDept}', '${safeJson}')" title="Chia sẻ"><i class="bi bi-share"></i></button>`;
                     }
+                } else {
+                    // Nếu đang xem soft-deleted, thêm nút restore + xóa vĩnh viễn
+                    delBtn = `
+                        <button class="btn btn-sm btn-outline-success" onclick="restoreDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Khôi phục"><i class="bi bi-arrow-counterclockwise"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteDoc('${doc.id}', '${safeTitleForOldFunc}', true)" title="Xóa vĩnh viễn"><i class="bi bi-x-circle"></i></button>
+                    `;
+                }
 
-                    // --- NÚT AI (FIX LỖI KÝ TỰ LẠ) ---
-                    let aiBadge = '';
-                    if (doc.summary) {
-                        // FIX: encodeURIComponent + replace dấu nháy đơn
-                        const safeSummary = encodeURIComponent(doc.summary).replace(/'/g, "%27");
-                        aiBadge = `<button class="btn btn-sm btn-light border border-warning text-warning fw-bold shadow-sm" onclick="showAiResult('${safeTitleEncoded}', '${safeSummary}')" title="Xem tóm tắt"><i class="bi bi-stars"></i> Xem</button>`;
-                    } else {
-                        aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Tóm tắt </button>`;
-                    }
+                // Nút AI tóm tắt
+                let aiBadge = '';
+                if (doc.summary) {
+                    const safeSummary = encodeURIComponent(doc.summary).replace(/'/g, "%27");
+                    aiBadge = `<button class="btn btn-sm btn-light border border-warning text-warning fw-bold shadow-sm" onclick="showAiResult('${safeTitleEncoded}', '${safeSummary}')" title="Xem tóm tắt"><i class="bi bi-stars"></i> Xem</button>`;
+                } else {
+                    aiBadge = `<button class="btn btn-sm btn-outline-secondary" onclick="analyzeDoc('${doc.id}', '${safeTitleForOldFunc}')" title="Phân tích AI"><i class="bi bi-cpu"></i> Tóm tắt </button>`;
+                }
 
-                    tbody.innerHTML += `
-                        <tr>
-                            <td>
-                                <div class="fw-bold text-dark text-truncate" style="max-width: 200px;" title="${doc.title}">${doc.title}</div>
-                                <small class="text-muted"><i class="bi bi-clock me-1"></i>${dateStr}</small>
-                            </td>
-                            <td>${folderName}</td>
-                            <td><span class="badge bg-light text-dark border">${doc.department}</span></td>
-                            <td class="text-center">${aiBadge}</td>
-                            <td><span class="badge ${doc.status==='Published'?'bg-success':'bg-secondary'}">${doc.status}</span></td>
-                            <td class="text-end">
-                                <div class="btn-group">
-                                    ${viewBtn} ${downBtn} ${editBtn} ${shareBtn} ${delBtn}
-                                </div>
-                            </td>
-                        </tr>`;
-                });
-            }
+                tbody.innerHTML += `
+                    <tr class="${doc.isDeleted ? 'table-danger' : ''}">
+                        <td>
+                            <div class="fw-bold text-dark text-truncate" style="max-width: 200px;" title="${doc.title}">${doc.title}</div>
+                            <small class="text-muted"><i class="bi bi-clock me-1"></i>${dateStr}</small>
+                        </td>
+                        <td>${folderName}</td>
+                        <td><span class="badge bg-light text-dark border">${doc.department}</span></td>
+                        <td class="text-center">${aiBadge}</td>
+                        <td><span class="badge ${doc.status==='Published'?'bg-success':'bg-secondary'}">${doc.status}</span></td>
+                        <td class="text-end">
+                            <div class="btn-group">
+                                ${viewBtn} ${downBtn} ${editBtn} ${shareBtn} ${delBtn}
+                            </div>
+                        </td>
+                    </tr>`;
+            });
         }
+
 
         function renderPagination(meta) {
             const area = document.getElementById('paginationArea');
@@ -452,7 +490,21 @@
         function applyDateFilter() { const from = document.getElementById('filterFromDate').value; const to = document.getElementById('filterToDate').value; if (from && to && new Date(from) > new Date(to)) { Swal.fire({icon: 'warning', title: 'Ngày không hợp lệ', text: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc!', confirmButtonColor: '#3085d6'}); return; } loadDocs(1, true); }
         function validateForm() { let isValid = true; document.getElementById('uploadForm').querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid')); if (!document.getElementById('docTitle').value.trim()) { document.getElementById('docTitle').classList.add('is-invalid'); isValid = false; } const isUpdate = document.getElementById('docId').value !== "0"; if (!isUpdate && !document.getElementById('docFile').files.length) { document.getElementById('docFile').classList.add('is-invalid'); isValid = false; } if (userRole === 'Admin' && !document.getElementById('docDept').value) { document.getElementById('docDept').classList.add('is-invalid'); isValid = false; } return isValid; }
         async function submitForm() { if (!validateForm()) return; const btn = document.getElementById('btnSubmit'); const txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = 'Wait...'; const id = document.getElementById('docId').value; const isUpdate = id !== "0"; const url = isUpdate ? `/api/Documents/${id}` : '/api/Documents'; const method = isUpdate ? 'PUT' : 'POST'; try { let body; let deptValue = document.getElementById('docDept').value; const folderValue = document.getElementById('docFolder').value; if (userRole !== 'Admin' && !deptValue) { if (userDeptId && allDeptsCache.length > 0) { const myDept = allDeptsCache.find(d => (d.id || d.Id).toString() === userDeptId.toString()); if (myDept) deptValue = myDept.name || myDept.Name; } } if (!deptValue && userRole === 'Admin') throw new Error("Missing department"); if(isUpdate) { const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }; body = JSON.stringify({ id: id, title: document.getElementById('docTitle').value, department: deptValue, status: document.getElementById('docStatus').value, folderId: folderValue ? parseInt(folderValue) : null }); const res = await fetch(url, { method, headers, body }); if(res.ok) { Swal.fire('Thành công', '', 'success'); uploadModal.hide(); loadDocs(1); } else Swal.fire('Lỗi', await res.text(), 'error'); } else { const fd = new FormData(); fd.append('Title', document.getElementById('docTitle').value); fd.append('Department', deptValue); fd.append('Status', document.getElementById('docStatus').value); fd.append('File', document.getElementById('docFile').files[0]); if (folderValue) fd.append('FolderId', folderValue); const res = await fetch(url, { method, headers: { 'Authorization': `Bearer ${token}` }, body: fd }); if(res.ok) { Swal.fire('Thành công', '', 'success'); uploadModal.hide(); loadDocs(1); } else Swal.fire('Lỗi', await res.text(), 'error'); } } catch(e) { if(e.message === "Missing department") Swal.fire('Cảnh báo', 'Chọn phòng ban', 'warning'); else Swal.fire('Lỗi', 'Lỗi server', 'error'); } finally { btn.disabled = false; btn.innerHTML = txt; } }
-        async function deleteDoc(id, title) { Swal.fire({ title: 'Xóa?', icon: 'warning', showCancelButton: true }).then(async r => { if(r.isConfirmed) { const res = await fetch(`/api/Documents/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } }); if(res.ok) { Swal.fire('Đã xóa', '', 'success'); loadDocs(currentPage); } else Swal.fire('Lỗi', await res.text(), 'error'); } }); }
+                async function deleteDoc(id, title, force = false) {
+            const msg = force ? 'Xóa vĩnh viễn?' : 'Xóa tạm thời?';
+            Swal.fire({ title: msg, icon: 'warning', showCancelButton: true })
+            .then(async r => {
+                if(r.isConfirmed) {
+                    const url = force ? `/api/Documents/${id}?force=true` : `/api/Documents/${id}`;
+                    const res = await fetch(url, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                    if(res.ok) {
+                        Swal.fire(force ? 'Đã xóa vĩnh viễn!' : 'Đã xóa tạm thời!', '', 'success');
+                        loadDocs(currentPage);
+                    } else Swal.fire('Lỗi', await res.text(), 'error');
+                }
+            });
+        }
+
         function editDoc(id, title, dept, status, folderId) { resetForm(); document.getElementById('docId').value = id; document.getElementById('docTitle').value = title; document.getElementById('docStatus').value = status; document.getElementById('docDept').value = dept; if (folderId) document.getElementById('docFolder').value = folderId; document.getElementById('docFolder').disabled = false; const deptMsg = document.getElementById('deptAutoMsg'); if(userRole === 'Admin') { document.getElementById('docDept').disabled = false; deptMsg.innerText = '(Admin được sửa)'; } else { document.getElementById('docDept').disabled = true; deptMsg.innerText = '(Không được đổi)'; } document.getElementById('modalTitle').innerText = 'Cập nhật'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.add('d-none'); document.getElementById('docFile').removeAttribute('required'); uploadModal.show(); }
         function openUploadModal() { resetForm(); uploadModal.show(); }
         function resetForm() { document.getElementById('uploadForm').reset(); document.getElementById('docId').value = "0"; const deptSelect = document.getElementById('docDept'); const deptMsg = document.getElementById('deptAutoMsg'); if (userRole === 'Admin') { deptSelect.disabled = false; deptSelect.value = ""; deptMsg.innerText = '(Admin chọn)'; deptMsg.className = 'text-success fst-italic'; } else { deptSelect.disabled = true; if(allDeptsCache.length > 0 && userDeptId) { const myDept = allDeptsCache.find(d => (d.id||d.Id).toString() === userDeptId.toString()); if(myDept) deptSelect.value = myDept.name || myDept.Name; } deptMsg.innerText = '(Tự động theo TK)'; deptMsg.className = 'text-muted fst-italic'; } document.getElementById('docFolder').disabled = false; document.getElementById('modalTitle').innerText = 'Thêm mới'; document.getElementById('btnSubmit').innerText = 'Lưu'; document.getElementById('fileUploadArea').classList.remove('d-none'); document.getElementById('docFile').setAttribute('required', ''); document.getElementById('editFileMessage').classList.add('d-none'); }
@@ -507,6 +559,38 @@
             // Load lại bảng từ trang 1
             currentPage = 1;
             loadDocs(1, false);
+        }
+                async function restoreDoc(id) {
+            Swal.fire({
+                title: 'Khôi phục tài liệu?',
+                icon: 'question',
+                showCancelButton: true
+            }).then(async res => {
+                if(res.isConfirmed) {
+                    try {
+                        const r = await fetch(`/api/Documents/${id}/restore`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+                        if(r.ok) { Swal.fire('Đã khôi phục!', '', 'success'); loadDocs(currentPage); }
+                        else { Swal.fire('Lỗi', await r.text(), 'error'); }
+                    } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
+                }
+            });
+        }
+
+        async function forceDeleteDoc(id) {
+            Swal.fire({
+                title: 'Xóa vĩnh viễn?',
+                text: 'Hành động này không thể hoàn tác!',
+                icon: 'warning',
+                showCancelButton: true
+            }).then(async res => {
+                if(res.isConfirmed) {
+                    try {
+                        const r = await fetch(`/api/Documents/${id}?force=true`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                        if(r.ok) { Swal.fire('Đã xóa vĩnh viễn!', '', 'success'); loadDocs(currentPage); }
+                        else { Swal.fire('Lỗi', await r.text(), 'error'); }
+                    } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
+                }
+            });
         }
 
     </script>

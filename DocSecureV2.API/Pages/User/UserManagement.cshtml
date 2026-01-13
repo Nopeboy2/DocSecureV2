@@ -33,7 +33,7 @@
 <div class="card p-3 shadow-sm border-0">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="text-primary mb-0"><i class="bi bi-people-fill"></i> Danh sách nhân sự</h5>
-        <button class="btn btn-sm btn-outline-secondary" onclick="loadUsers(currentPage)">
+        <button class="btn btn-sm btn-outline-secondary" onclick="resetFiltersAndReload()">
             <i class="bi bi-arrow-clockwise"></i> Tải lại
         </button>
     </div>
@@ -325,6 +325,8 @@
                             <td class="text-end">
                                 <button class="btn btn-sm btn-outline-primary" onclick="editUser('${u.id}', '${safeName}', '${safeEmail}', '${u.departmentId}', '${u.role}')" title="Sửa thông tin"><i class="bi bi-pencil"></i></button>
                                 <button class="btn btn-sm ${toggleClass}" onclick="confirmToggleStatus('${u.id}')" title="${toggleTitle}"><i class="bi ${toggleIcon}"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="confirmDelete('${u.id}', '${safeName}')" title="Xóa tài khoản"><i class="bi bi-trash"></i></button>
+
                             </td>
                         </tr>`;
                 });
@@ -457,6 +459,39 @@
                         if(res.ok) { Swal.fire('Thành công!', 'Đã đổi mật khẩu.', 'success'); document.getElementById('newPassReset').value=''; }
                         else Swal.fire('Lỗi', await res.text(), 'error');
                     } catch(e) { Swal.fire('Lỗi', 'Lỗi kết nối', 'error'); }
+                }
+            });
+        }
+                function resetFiltersAndReload() {
+            document.getElementById('searchKeyword').value = '';
+            document.getElementById('filterDept').value = '';
+            loadUsers(1); // Load lại từ trang đầu tiên
+        }
+                function confirmDelete(id, name) {
+            Swal.fire({
+                title: `Xóa tài khoản "${name}"?`,
+                text: "Hành động này không thể hoàn tác!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Xóa ngay',
+                cancelButtonText: 'Hủy'
+            }).then(async (result) => {
+                if(result.isConfirmed) {
+                    try {
+                        const res = await fetch(`/api/Users/${id}`, {
+                            method: 'DELETE',
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+                        if(res.ok) {
+                            Swal.fire('Đã xóa!', 'Tài khoản đã được xóa.', 'success');
+                            loadUsers(currentPage); // tải lại trang hiện tại
+                        } else {
+                            const text = await res.text();
+                            Swal.fire('Lỗi', text, 'error');
+                        }
+                    } catch(e) {
+                        Swal.fire('Lỗi', 'Không thể kết nối server', 'error');
+                    }
                 }
             });
         }

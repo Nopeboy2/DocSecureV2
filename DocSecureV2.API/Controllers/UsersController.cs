@@ -159,5 +159,53 @@ namespace DocSecureV2.API.Controllers
             await _context.SaveChangesAsync();
             return Ok(new { Message = "Đổi mật khẩu thành công" });
         }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null) return NotFound("User không tồn tại");
+
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                                 ?? User.FindFirstValue("sub")
+                                 ?? User.FindFirstValue("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier");
+
+            if (currentUserId != null && user.Id.ToString().ToLower() == currentUserId.ToLower())
+                return BadRequest("Không thể tự xóa chính mình.");
+
+            try
+            {
+                _context.Users.Remove(user);
+                await _context.SaveChangesAsync();
+                return Ok(new { Message = "Xóa tài khoản thành công" });
+            }
+            catch (DbUpdateException ex)
+            {
+                // Lấy thông tin chi tiết từ inner exception của Postgres
+                var inner = ex.InnerException?.Message ?? ex.Message;
+
+                string detailMsg = "Không thể xóa User do còn dữ liệu liên quan.";
+
+                // Nếu muốn hiển thị table hoặc constraint cụ thể
+                //if (!string.IsNullOrEmpty(inner))
+                //{
+                //    if (inner.Contains("FK_"))
+                //    {
+                //        // Lấy tên FK
+                //        var start = inner.IndexOf("constraint \"") + "constraint \"".Length;
+                //        var end = inner.IndexOf("\"", start);
+                //        var fkName = inner.Substring(start, end - start);
+                //        detailMsg += $" Ràng buộc bị vi phạm: {fkName}.";
+                //    }
+                //    else
+                //    {
+                //        detailMsg += $" Chi tiết: {inner}";
+                //    }
+                //}
+
+                return BadRequest(detailMsg);
+            }
+        }
+
     }
 }
