@@ -103,7 +103,7 @@ namespace DocSecureV2.API.Controllers
                         doc.Title,
                         doc.Status,
                         Department = doc.Department?.Name ?? "Chưa phân loại",
-                        DepartmentId = doc.DepartmentId, // --- QUAN TRỌNG: Trả về ID phòng để UI check ---
+                        DepartmentId = doc.DepartmentId,
                         FolderName = doc.Folder?.Name ?? "Chưa phân loại",
                         FolderId = doc.FolderId,
                         DownloadUrl = "",
@@ -211,8 +211,6 @@ namespace DocSecureV2.API.Controllers
             if (doc == null) return NotFound();
             if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
 
-            // Check quyền tải thì lỏng hơn: Chỉ cần cùng phòng hoặc được share (kể cả đã chuyển phòng nhưng về lại phòng cũ vẫn tải được nếu published)
-            // Tuy nhiên logic dưới đây check theo phòng hiện tại của user
             var currentUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
             int userDeptId = currentUser?.DepartmentId ?? 0;
             bool isAdmin = User.IsInRole("Admin");
@@ -228,39 +226,249 @@ namespace DocSecureV2.API.Controllers
             return Ok(new { DownloadUrl = url });
         }
 
+        // ============================================================
+        // CREATE METHOD VỚI LOGGING CHI TIẾT
+        // ============================================================
         [HttpPost]
         public async Task<IActionResult> Create([FromForm] CreateDocumentDto request)
         {
-            // Logic Create giữ nguyên (luôn lấy phòng hiện tại)
-            if (request.File == null || request.File.Length == 0) return BadRequest("Lỗi file");
-            if (!Guid.TryParse(_currentUserService.UserId, out var userId)) return Unauthorized();
+            var logPrefix = $"[UPLOAD-{Guid.NewGuid().ToString().Substring(0, 8)}]";
 
-            var currentUser = await _context.Users.FindAsync(userId);
-            int deptId = currentUser?.DepartmentId ?? 0;
-
-            if (User.IsInRole("Admin") && !string.IsNullOrEmpty(request.Department))
+            try
             {
-                var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
-                if (dept != null) deptId = dept.Id;
-            }
-            if (deptId == 0) return BadRequest("Lỗi xác định phòng ban.");
+                _logger.LogInformation("{Prefix} ========== BẮT ĐẦU XỬ LÝ UPLOAD ==========", logPrefix);
 
-            using var stream = request.File.OpenReadStream();
-            var minioFileName = await _fileStorage.UploadFileAsync(stream, request.File.FileName, request.File.ContentType);
-            var newDoc = new Document { Id = Guid.NewGuid(), Title = request.Title, Status = request.Status, MinioObjectName = minioFileName, DepartmentId = deptId, FolderId = request.FolderId, FileSize = request.File.Length, ContentType = request.File.ContentType, CreatedBy = userId, CreatedAt = DateTime.UtcNow };
-            _context.Documents.Add(newDoc); await _context.SaveChangesAsync();
-            await LogAction(newDoc.Id, newDoc.Title, "CREATE", $"File: {request.File.FileName}");
-            return Ok(new { Message = "Thành công", DocId = newDoc.Id });
+                // ===== BƯỚC 1: KIỂM TRA REQUEST & FILE =====
+                _logger.LogInformation("{Prefix} BƯỚC 1: Kiểm tra request", logPrefix);
+
+                if (request == null)
+                {
+                    _logger.LogError("{Prefix} Request object is NULL", logPrefix);
+                    return BadRequest("Request không hợp lệ");
+                }
+
+                _logger.LogInformation("{Prefix} Request object: Title={Title}, Status={Status}, Department={Dept}, FolderId={FolderId}",
+                    logPrefix,
+                    request.Title ?? "NULL",
+                    request.Status ?? "NULL",
+                    request.Department ?? "NULL",
+                    request.FolderId);
+
+                if (request.File == null)
+                {
+                    _logger.LogError("{Prefix} File is NULL", logPrefix);
+                    return BadRequest("File không được để trống");
+                }
+
+                if (request.File.Length == 0)
+                {
+                    _logger.LogError("{Prefix} File length is 0", logPrefix);
+                    return BadRequest("File rỗng");
+                }
+
+                _logger.LogInformation("{Prefix} File Info: Name={FileName}, Size={FileSize} bytes, ContentType={ContentType}",
+                    logPrefix,
+                    request.File.FileName,
+                    request.File.Length,
+                    request.File.ContentType ?? "NULL");
+
+                // ===== BƯỚC 2: XÁC THỰC USER =====
+                _logger.LogInformation("{Prefix} BƯỚC 2: Xác thực user", logPrefix);
+
+                var userIdStr = _currentUserService?.UserId;
+                _logger.LogInformation("{Prefix} UserId từ CurrentUserService: {UserId}", logPrefix, userIdStr ?? "NULL");
+
+                if (string.IsNullOrEmpty(userIdStr))
+                {
+                    _logger.LogError("{Prefix} UserId is null or empty", logPrefix);
+                    return Unauthorized("Không xác định được người dùng");
+                }
+
+                if (!Guid.TryParse(userIdStr, out var userId))
+                {
+                    _logger.LogError("{Prefix} UserId không parse được thành Guid: {UserId}", logPrefix, userIdStr);
+                    return Unauthorized("UserId không hợp lệ");
+                }
+
+                _logger.LogInformation("{Prefix} UserId parsed successfully: {UserId}", logPrefix, userId);
+
+                // ===== BƯỚC 3: LẤY THÔNG TIN USER TỪ DB =====
+                _logger.LogInformation("{Prefix} BƯỚC 3: Query user từ database", logPrefix);
+
+                var currentUser = await _context.Users
+                    .Include(u => u.Department)
+                    .FirstOrDefaultAsync(u => u.Id == userId);
+
+                if (currentUser == null)
+                {
+                    _logger.LogError("{Prefix} Không tìm thấy user trong DB với ID: {UserId}", logPrefix, userId);
+                    return Unauthorized("User không tồn tại trong hệ thống");
+                }
+
+                _logger.LogInformation("{Prefix} User found: Email={Email}, DeptId={DeptId}, DeptName={DeptName}",
+                    logPrefix,
+                    currentUser.Email ?? "NULL",
+                    currentUser.DepartmentId,
+                    currentUser.Department?.Name ?? "NULL");
+
+                int deptId = currentUser.DepartmentId;
+
+                // ===== BƯỚC 4: XỬ LÝ PHÒNG BAN (ADMIN) =====
+                _logger.LogInformation("{Prefix} BƯỚC 4: Xác định phòng ban", logPrefix);
+
+                var isAdmin = User.IsInRole("Admin");
+                _logger.LogInformation("{Prefix} User role - IsAdmin: {IsAdmin}", logPrefix, isAdmin);
+
+                if (isAdmin && !string.IsNullOrEmpty(request.Department))
+                {
+                    _logger.LogInformation("{Prefix} Admin đang đặt phòng ban: {Department}", logPrefix, request.Department);
+
+                    var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
+
+                    if (dept != null)
+                    {
+                        deptId = dept.Id;
+                        _logger.LogInformation("{Prefix} Đã override phòng ban thành: Id={DeptId}, Name={DeptName}",
+                            logPrefix, dept.Id, dept.Name);
+                    }
+                    else
+                    {
+                        _logger.LogWarning("{Prefix} Không tìm thấy phòng ban '{Department}' trong DB", logPrefix, request.Department);
+                    }
+                }
+
+                // ===== BƯỚC 5: KIỂM TRA DEPARTMENT HỢP LỆ =====
+                _logger.LogInformation("{Prefix} BƯỚC 5: Validate phòng ban", logPrefix);
+
+                if (deptId == 0)
+                {
+                    _logger.LogError("{Prefix} DepartmentId = 0. User chưa được phân phòng ban", logPrefix);
+                    return BadRequest("Lỗi xác định phòng ban - User chưa được phân phòng");
+                }
+
+                var departmentExists = await _context.Departments.AnyAsync(d => d.Id == deptId);
+                if (!departmentExists)
+                {
+                    _logger.LogError("{Prefix} Department {DeptId} không tồn tại trong DB", logPrefix, deptId);
+                    return BadRequest($"Phòng ban ID {deptId} không tồn tại");
+                }
+
+                _logger.LogInformation("{Prefix} Department validated: Id={DeptId}", logPrefix, deptId);
+
+                // ===== BƯỚC 6: CHUẨN BỊ DỮ LIỆU =====
+                _logger.LogInformation("{Prefix} BƯỚC 6: Chuẩn bị dữ liệu", logPrefix);
+
+                var contentType = request.File.ContentType ?? "application/octet-stream";
+                var title = !string.IsNullOrEmpty(request.Title) ? request.Title : request.File.FileName;
+                var status = !string.IsNullOrEmpty(request.Status) ? request.Status : "Draft";
+
+                _logger.LogInformation("{Prefix} Prepared data - Title: {Title}, Status: {Status}, ContentType: {ContentType}",
+                    logPrefix, title, status, contentType);
+
+                // ===== BƯỚC 7: UPLOAD FILE LÊN MINIO =====
+                _logger.LogInformation("{Prefix} BƯỚC 7: Upload file lên MinIO", logPrefix);
+
+                string minioFileName;
+                try
+                {
+                    using (var stream = request.File.OpenReadStream())
+                    {
+                        _logger.LogInformation("{Prefix} Opening file stream...", logPrefix);
+
+                        minioFileName = await _fileStorage.UploadFileAsync(
+                            stream,
+                            request.File.FileName,
+                            contentType
+                        );
+
+                        _logger.LogInformation("{Prefix} Upload MinIO SUCCESS: {MinioFileName}", logPrefix, minioFileName);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "{Prefix} LỖI khi upload lên MinIO", logPrefix);
+                    return StatusCode(500, $"Lỗi upload file: {ex.Message}");
+                }
+
+                // ===== BƯỚC 8: TẠO DOCUMENT ENTITY =====
+                _logger.LogInformation("{Prefix} BƯỚC 8: Tạo Document entity", logPrefix);
+
+                var newDocId = Guid.NewGuid();
+                var newDoc = new Document
+                {
+                    Id = newDocId,
+                    Title = title,
+                    Status = status,
+                    MinioObjectName = minioFileName,
+                    DepartmentId = deptId,
+                    FolderId = request.FolderId > 0 ? request.FolderId : null,
+                    FileSize = request.File.Length,
+                    ContentType = contentType,
+                    CreatedBy = userId,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                _logger.LogInformation("{Prefix} Document created: Id={DocId}, Title={Title}, DeptId={DeptId}, FolderId={FolderId}",
+                    logPrefix, newDocId, title, deptId, request.FolderId);
+
+                // ===== BƯỚC 9: LƯU VÀO DATABASE =====
+                _logger.LogInformation("{Prefix} BƯỚC 9: Lưu vào database", logPrefix);
+
+                try
+                {
+                    _context.Documents.Add(newDoc);
+                    _logger.LogInformation("{Prefix} Document added to context", logPrefix);
+
+                    await _context.SaveChangesAsync();
+                    _logger.LogInformation("{Prefix} SaveChanges SUCCESS", logPrefix);
+                }
+                catch (DbUpdateException dbEx)
+                {
+                    _logger.LogError(dbEx, "{Prefix} LỖI DATABASE khi SaveChanges. InnerException: {Inner}",
+                        logPrefix,
+                        dbEx.InnerException?.Message ?? "N/A");
+                    return StatusCode(500, $"Lỗi lưu database: {dbEx.InnerException?.Message ?? dbEx.Message}");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "{Prefix} LỖI KHÔNG XÁC ĐỊNH khi SaveChanges", logPrefix);
+                    return StatusCode(500, $"Lỗi lưu dữ liệu: {ex.Message}");
+                }
+
+                // ===== BƯỚC 10: GHI LOG AUDIT =====
+                _logger.LogInformation("{Prefix} BƯỚC 10: Ghi audit log", logPrefix);
+
+                try
+                {
+                    await LogAction(newDoc.Id, newDoc.Title, "CREATE",
+                        $"File: {request.File.FileName}, Size: {request.File.Length} bytes");
+                    _logger.LogInformation("{Prefix} Audit log saved", logPrefix);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "{Prefix} Không thể ghi audit log (không ảnh hưởng upload)", logPrefix);
+                }
+
+                _logger.LogInformation("{Prefix} ========== UPLOAD HOÀN TẤT THÀNH CÔNG ==========", logPrefix);
+
+                return Ok(new { Message = "Thành công", DocId = newDoc.Id });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{Prefix} !!!!! LỖI NGOẠI LỆ CHƯA XỬ LÝ !!!!!", logPrefix);
+                _logger.LogError(ex, "{Prefix} StackTrace: {StackTrace}", logPrefix, ex.StackTrace);
+                return StatusCode(500, $"Lỗi server: {ex.Message}");
+            }
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            // Chỉ Admin xóa -> Giữ nguyên
             if (!User.IsInRole("Admin")) return StatusCode(403);
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
-            _context.Documents.Remove(doc); await _context.SaveChangesAsync();
+            _context.Documents.Remove(doc);
+            await _context.SaveChangesAsync();
             await LogAction(id, doc.Title, "DELETE", "Xóa vĩnh viễn.");
             return Ok(new { Message = "Đã xóa" });
         }
@@ -268,32 +476,41 @@ namespace DocSecureV2.API.Controllers
         [HttpPost("{id}/analyze")]
         public async Task<IActionResult> AnalyzeDocument(Guid id)
         {
-            // Logic AI giữ nguyên
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
-            if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary)) return Ok(new { Summary = doc.Summary, Cached = true });
+            if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary))
+                return Ok(new { Summary = doc.Summary, Cached = true });
+
             string summary = "";
             try
             {
                 var stream = await _fileStorage.GetFileStreamAsync(doc.MinioObjectName);
-                string prompt = doc.ContentType.StartsWith("image/") ? "Phân tích ảnh tóm tắt 3-5 ý." : $"Tóm tắt '{doc.Title}' 3-5 ý.";
+                string prompt = doc.ContentType.StartsWith("image/")
+                    ? "Phân tích ảnh tóm tắt 3-5 ý."
+                    : $"Tóm tắt '{doc.Title}' 3-5 ý.";
                 summary = await _aiService.AnalyzeContentAsync(stream, doc.ContentType, prompt);
             }
-            catch (Exception ex) { _logger.LogError(ex, "AI Error"); summary = "Lỗi phân tích."; }
-            doc.Summary = summary; doc.IsAnalyzed = true; await _context.SaveChangesAsync();
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "AI Error");
+                summary = "Lỗi phân tích.";
+            }
+
+            doc.Summary = summary;
+            doc.IsAnalyzed = true;
+            await _context.SaveChangesAsync();
             return Ok(new { Summary = summary, Cached = false });
         }
 
         [HttpGet("logs")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetLogs(
-    [FromQuery] int pageIndex = 1,
-    [FromQuery] int pageSize = 20,
-    [FromQuery] string? search = null)
+            [FromQuery] int pageIndex = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? search = null)
         {
             var query = _context.DocumentAuditLogs.AsQueryable();
 
-            // --- FILTER TÌM KIẾM ---
             if (!string.IsNullOrEmpty(search))
             {
                 search = search.ToLower();
@@ -322,17 +539,35 @@ namespace DocSecureV2.API.Controllers
             });
         }
 
-
         private async Task LogAction(Guid docId, string title, string action, string details)
         {
             try
             {
-                Guid.TryParse(_currentUserService.UserId, out var userId);
-                var userName = User.Identity?.Name ?? "Unknown";
-                _context.DocumentAuditLogs.Add(new DocumentAuditLog { DocumentId = docId, DocumentTitle = title, Action = action, UserId = userId, UserName = userName, Details = details, Timestamp = DateTime.UtcNow });
+                var userId = Guid.Empty;
+                if (!string.IsNullOrEmpty(_currentUserService?.UserId))
+                {
+                    Guid.TryParse(_currentUserService.UserId, out userId);
+                }
+
+                var userName = User?.Identity?.Name ?? "System";
+
+                _context.DocumentAuditLogs.Add(new DocumentAuditLog
+                {
+                    DocumentId = docId,
+                    DocumentTitle = title ?? "Untitled",
+                    Action = action,
+                    UserId = userId,
+                    UserName = userName,
+                    Details = details ?? "",
+                    Timestamp = DateTime.UtcNow
+                });
+
                 await _context.SaveChangesAsync();
             }
-            catch (Exception ex) { _logger.LogError(ex, "Lỗi log"); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Lỗi log audit. DocId: {DocId}, Action: {Action}", docId, action);
+            }
         }
     }
 }
