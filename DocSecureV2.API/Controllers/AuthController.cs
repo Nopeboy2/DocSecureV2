@@ -176,14 +176,24 @@ namespace DocSecureV2.API.Controllers
         public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
         {
             if (await _context.Users.AnyAsync(u => u.Email == request.Email)) return BadRequest("Email đã tồn tại");
-            var dept = await _context.Departments.FirstOrDefaultAsync(d => d.Name == request.Department);
-            var deptId = dept?.Id ?? 1;
+            if (request.DepartmentId <= 0)
+            {
+                return BadRequest("Phòng ban không hợp lệ");
+            }
+
+            var deptExists = await _context.Departments
+                .AnyAsync(d => d.Id == request.DepartmentId);
+
+            if (!deptExists)
+            {
+                return BadRequest("Phòng ban không tồn tại");
+            }
 
             var user = new User
             {
                 Email = request.Email,
                 FullName = request.FullName,
-                DepartmentId = deptId,
+                DepartmentId = request.DepartmentId,
                 PasswordHash = _hasher.Hash(request.Password),
                 Role = "Staff",
                 IsActive = false,

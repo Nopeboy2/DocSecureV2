@@ -36,7 +36,7 @@
     <div class="card-body p-5">
 
         <h3 class="text-center mb-4 text-success fw-bold">📝 Đăng Ký Tài Khoản</h3>
-
+        <div id="alertBox" class="alert d-none" role="alert"></div>
         <form id="registerForm" novalidate>
 
             <div class="mb-3">
@@ -109,27 +109,62 @@
 
         loadDepartments();
 
+        // ===== ĐÃ SỬA: Thêm xử lý lỗi và kiểm tra array =====
         async function loadDepartments() {
             const select = document.getElementById('department');
             try {
+                console.log("Fetching departments..."); // ĐÃ THÊM: Log để debug
                 const res = await fetch('/api/Departments');
+
+                console.log("Response status:", res.status); // ĐÃ THÊM: Log status
+
                 if (res.ok) {
-                    const depts = await res.json();
+                    const data = await res.json();
+                    console.log("Response data:", data); // ĐÃ THÊM: Log data để xem cấu trúc
+
+                    // ===== ĐÃ SỬA: Xử lý nhiều trường hợp cấu trúc response =====
+                    let depts = [];
+                    if (Array.isArray(data)) {
+                        depts = data;
+                    } else if (data.data && Array.isArray(data.data)) {
+                        depts = data.data;
+                    } else if (data.items && Array.isArray(data.items)) {
+                        depts = data.items;
+                    } else {
+                        console.error("Unexpected response structure:", data);
+                        select.innerHTML = '<option value="">❌ Cấu trúc dữ liệu không hợp lệ</option>';
+                        return;
+                    }
+
+                    console.log("Departments array:", depts); // ĐÃ THÊM: Log array
+
+                    // ===== ĐÃ SỬA: Kiểm tra array trước khi forEach =====
+                    if (!Array.isArray(depts) || depts.length === 0) {
+                        select.innerHTML = '<option value="">Không có phòng ban</option>';
+                        return;
+                    }
+
                     select.innerHTML = '<option value="">-- Chọn phòng ban --</option>';
                     depts.forEach(d => {
                         const name = d.name || d.Name;
+                        const id = d.id || d.Id; // ĐÃ THÊM: Lấy cả id và Id
+
+                        console.log("Department:", { id, name }); // ĐÃ THÊM: Log từng department
+
                         if (name === 'Ban Quan Tri' || name === 'Ban Quản Trị') return;
+
                         const opt = document.createElement('option');
-                        opt.value = name;
+                        opt.value = id;  // ===== ĐÃ SỬA: Dùng ID thay vì name =====
                         opt.text = name;
                         select.appendChild(opt);
                     });
                 } else {
-                    select.innerHTML = '<option value="">Lỗi tải dữ liệu</option>';
+                    console.error("Failed to fetch. Status:", res.status); // ĐÃ THÊM
+                    select.innerHTML = '<option value="">❌ Lỗi tải dữ liệu</option>';
                 }
             } catch (err) {
-                console.error(err);
-                select.innerHTML = '<option value="">Lỗi kết nối</option>';
+                console.error("Exception:", err); // ĐÃ SỬA: Log chi tiết hơn
+                select.innerHTML = '<option value="">❌ Lỗi kết nối</option>';
             }
         }
 
@@ -178,6 +213,8 @@
                 Department: department
             };
 
+            console.log("Sending payload:", payload); // ĐÃ THÊM: Log payload để kiểm tra
+
             try {
                 const res = await fetch('/api/Auth/register', {
                     method: 'POST',
@@ -186,32 +223,50 @@
                 });
 
                 if (res.ok) {
-                    alert('✅ Đăng ký thành công! Vui lòng đăng nhập.');
-                    window.location.href = '/Login';
+                    showAlert('success', '✅ Đăng ký thành công! Vui lòng đăng nhập.');
+                    setTimeout(() => {
+                        window.location.href = '/Login';
+                    }, 1500);
+
                 } else {
                     const contentType = res.headers.get("content-type");
                     if (contentType && contentType.indexOf("application/json") !== -1) {
                         const data = await res.json();
+                        console.log("Error response:", data); // ĐÃ THÊM: Log error
+
                         if (data.errors) {
                             if (data.errors.Email) showError('email', data.errors.Email[0]);
                             if (data.errors.Password) showError('password', data.errors.Password[0]);
                             if (data.errors.FullName) showError('fullName', data.errors.FullName[0]);
+                            if (data.errors.Department) showError('department', data.errors.Department[0]); // ĐÃ THÊM
                         } else {
-                            alert("Lỗi: " + JSON.stringify(data));
+                            showAlert('danger', "❌ Lỗi: " + JSON.stringify(data));
                         }
                     } else {
                         const text = await res.text();
+                        console.log("Error text:", text); // ĐÃ THÊM
                         if (text.includes("Email")) showError('email', text.replace(/['"]+/g, ''));
-                        else alert('❌ Lỗi: ' + text);
+                        else showAlert('danger', '❌ Lỗi: ' + text);
                     }
                 }
             } catch (err) {
-                console.error(err);
-                alert('Lỗi kết nối server!');
+                console.error("Exception:", err);
+                showAlert('danger', '❌ Lỗi kết nối server!');
+
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = originalText;
             }
         });
+                function showAlert(type, message) {
+            const box = document.getElementById('alertBox');
+            box.className = `alert alert-${type}`;
+            box.innerText = message;
+            box.classList.remove('d-none');
+
+            setTimeout(() => {
+                box.classList.add('d-none');
+            }, 4000);
+        }
     </script>
 }

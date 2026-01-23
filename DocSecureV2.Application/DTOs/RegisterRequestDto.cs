@@ -23,5 +23,9 @@ namespace DocSecureV2.Application.DTOs
 
         [Required]
         public string Department { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int DepartmentId
+        => int.TryParse(Department, out var id) ? id : 0;
     }
 }
