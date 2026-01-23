@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -25,19 +26,22 @@ namespace DocSecureV2.API.Controllers
         private readonly IFileStorageService _fileStorage;
         private readonly ILogger<DocumentsController> _logger;
         private readonly IAiService _aiService;
+        private readonly IDistributedCache _cache;
 
         public DocumentsController(
             AppDbContext context,
             ICurrentUserService currentUserService,
             IFileStorageService fileStorage,
             ILogger<DocumentsController> logger,
-            IAiService aiService)
+            IAiService aiService,
+            IDistributedCache cache)
         {
             _context = context;
             _currentUserService = currentUserService;
             _fileStorage = fileStorage;
             _logger = logger;
             _aiService = aiService;
+            _cache = cache;
         }
 
         // ================== GET TẤT CẢ DOCUMENTS (KHÔNG HIỂN THỊ XÓA MỀM) ==================
@@ -241,6 +245,9 @@ namespace DocSecureV2.API.Controllers
             await _context.SaveChangesAsync();
             await LogAction(doc.Id, doc.Title, "UPDATE", $"Cập nhật: '{oldTitle}' -> '{request.Title}'");
 
+            // Invalidate cache when document is updated
+            await _cache.RemoveAsync($"doc:summary:{id}");
+
             return Ok(new { Message = "Cập nhật thành công" });
         }
 
@@ -338,6 +345,10 @@ namespace DocSecureV2.API.Controllers
                 await _context.SaveChangesAsync();
 
                 await LogAction(id, doc.Title, "DELETE_SOFT", "Xóa mềm. Cần admin xác nhận xóa vĩnh viễn.");
+                
+                // Invalidate cache when document is soft deleted
+                await _cache.RemoveAsync($"doc:summary:{id}");
+                
                 return Ok(new { Message = "✅ Tài liệu đã bị xóa mềm. Sử dụng force=true để xóa vĩnh viễn." });
             }
 
@@ -345,6 +356,10 @@ namespace DocSecureV2.API.Controllers
             _context.Documents.Remove(doc);
             await _context.SaveChangesAsync();
             await LogAction(id, doc.Title, "DELETE_HARD", "Xóa vĩnh viễn.");
+            
+            // Invalidate cache when document is permanently deleted
+            await _cache.RemoveAsync($"doc:summary:{id}");
+            
             return Ok(new { Message = "✅ Tài liệu đã bị xóa vĩnh viễn." });
         }
 
@@ -422,11 +437,27 @@ namespace DocSecureV2.API.Controllers
         [HttpPost("{id}/analyze")]
         public async Task<IActionResult> AnalyzeDocument(Guid id)
         {
+            // Check cache first
+            var cacheKey = $"doc:summary:{id}";
+            var cached = await _cache.GetStringAsync(cacheKey);
+            if (!string.IsNullOrEmpty(cached))
+                return Ok(new { Summary = cached, Cached = true });
+
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
+            
+            // If already analyzed and in DB, save to cache and return
             if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary))
+            {
+                // Save to cache for future requests
+                await _cache.SetStringAsync(cacheKey, doc.Summary, new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+                });
                 return Ok(new { Summary = doc.Summary, Cached = true });
+            }
 
+            // If not analyzed, call AI service
             string summary = "";
             try
             {
@@ -442,9 +473,16 @@ namespace DocSecureV2.API.Controllers
                 summary = "Lỗi phân tích.";
             }
 
+            // Save to database
             doc.Summary = summary;
             doc.IsAnalyzed = true;
             await _context.SaveChangesAsync();
+
+            // Save to cache
+            await _cache.SetStringAsync(cacheKey, summary, new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+            });
 
             return Ok(new { Summary = summary, Cached = false });
         }
