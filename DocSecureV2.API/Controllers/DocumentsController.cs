@@ -27,6 +27,10 @@ namespace DocSecureV2.API.Controllers
         private readonly ILogger<DocumentsController> _logger;
         private readonly IAiService _aiService;
         private readonly IDistributedCache _cache;
+        
+        // Cache configuration constants
+        private const string CacheKeyPrefix = "doc:summary:";
+        private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
 
         public DocumentsController(
             AppDbContext context,
@@ -43,6 +47,9 @@ namespace DocSecureV2.API.Controllers
             _aiService = aiService;
             _cache = cache;
         }
+        
+        // Helper method to generate cache key for document summary
+        private string GetSummaryCacheKey(Guid documentId) => $"{CacheKeyPrefix}{documentId}";
 
         // ================== GET TẤT CẢ DOCUMENTS (KHÔNG HIỂN THỊ XÓA MỀM) ==================
         [HttpGet]
@@ -246,7 +253,7 @@ namespace DocSecureV2.API.Controllers
             await LogAction(doc.Id, doc.Title, "UPDATE", $"Cập nhật: '{oldTitle}' -> '{request.Title}'");
 
             // Invalidate cache when document is updated
-            await _cache.RemoveAsync($"doc:summary:{id}");
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
 
             return Ok(new { Message = "Cập nhật thành công" });
         }
@@ -347,7 +354,7 @@ namespace DocSecureV2.API.Controllers
                 await LogAction(id, doc.Title, "DELETE_SOFT", "Xóa mềm. Cần admin xác nhận xóa vĩnh viễn.");
                 
                 // Invalidate cache when document is soft deleted
-                await _cache.RemoveAsync($"doc:summary:{id}");
+                await _cache.RemoveAsync(GetSummaryCacheKey(id));
                 
                 return Ok(new { Message = "✅ Tài liệu đã bị xóa mềm. Sử dụng force=true để xóa vĩnh viễn." });
             }
@@ -358,7 +365,7 @@ namespace DocSecureV2.API.Controllers
             await LogAction(id, doc.Title, "DELETE_HARD", "Xóa vĩnh viễn.");
             
             // Invalidate cache when document is permanently deleted
-            await _cache.RemoveAsync($"doc:summary:{id}");
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
             
             return Ok(new { Message = "✅ Tài liệu đã bị xóa vĩnh viễn." });
         }
@@ -430,6 +437,10 @@ namespace DocSecureV2.API.Controllers
             await _context.SaveChangesAsync();
 
             await LogAction(doc.Id, doc.Title, "RESTORE_SOFT", "Phục hồi tài liệu đã xóa mềm");
+            
+            // Invalidate cache when document is restored
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
+            
             return Ok(new { Message = "✅ Tài liệu đã được phục hồi" });
         }
 
@@ -438,7 +449,7 @@ namespace DocSecureV2.API.Controllers
         public async Task<IActionResult> AnalyzeDocument(Guid id)
         {
             // Check cache first
-            var cacheKey = $"doc:summary:{id}";
+            var cacheKey = GetSummaryCacheKey(id);
             var cached = await _cache.GetStringAsync(cacheKey);
             if (!string.IsNullOrEmpty(cached))
                 return Ok(new { Summary = cached, Cached = true });
@@ -452,9 +463,9 @@ namespace DocSecureV2.API.Controllers
                 // Save to cache for future requests
                 await _cache.SetStringAsync(cacheKey, doc.Summary, new DistributedCacheEntryOptions
                 {
-                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+                    AbsoluteExpirationRelativeToNow = CacheDuration
                 });
-                return Ok(new { Summary = doc.Summary, Cached = true });
+                return Ok(new { Summary = doc.Summary, Cached = false });
             }
 
             // If not analyzed, call AI service
@@ -481,7 +492,7 @@ namespace DocSecureV2.API.Controllers
             // Save to cache
             await _cache.SetStringAsync(cacheKey, summary, new DistributedCacheEntryOptions
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+                AbsoluteExpirationRelativeToNow = CacheDuration
             });
 
             return Ok(new { Summary = summary, Cached = false });
