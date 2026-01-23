@@ -15,6 +15,7 @@ using System.IO;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Xunit;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace DocSecureV2.Tests
 {
@@ -24,6 +25,7 @@ namespace DocSecureV2.Tests
         private readonly Mock<IFileStorageService> _mockFileStorage;
         private readonly Mock<ILogger<DocumentsController>> _mockLogger;
         private readonly Mock<IAiService> _mockAiService;
+        private readonly Mock<IDistributedCache> _mockCache;
         private readonly AppDbContext _dbContext;
 
         public DocumentsControllerTests()
@@ -37,6 +39,7 @@ namespace DocSecureV2.Tests
             _mockFileStorage = new Mock<IFileStorageService>();
             _mockLogger = new Mock<ILogger<DocumentsController>>();
             _mockAiService = new Mock<IAiService>();
+            _mockCache = new Mock<IDistributedCache>();
         }
 
         // --- 1. TEST CREATE (ĐÃ FIX LỖI 1 & 2: THÊM ContentType CHO FILE MOCK) ---
@@ -233,7 +236,8 @@ namespace DocSecureV2.Tests
                 _mockUserService.Object,
                 _mockFileStorage.Object,
                 _mockLogger.Object,
-                _mockAiService.Object
+                _mockAiService.Object,
+                _mockCache.Object
             );
 
             var user = new ClaimsPrincipal(new ClaimsIdentity(new[]

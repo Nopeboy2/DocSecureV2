@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -25,20 +26,30 @@ namespace DocSecureV2.API.Controllers
         private readonly IFileStorageService _fileStorage;
         private readonly ILogger<DocumentsController> _logger;
         private readonly IAiService _aiService;
+        private readonly IDistributedCache _cache;
+        
+        // Cache configuration constants
+        private const string CacheKeyPrefix = "doc:summary:";
+        private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
 
         public DocumentsController(
             AppDbContext context,
             ICurrentUserService currentUserService,
             IFileStorageService fileStorage,
             ILogger<DocumentsController> logger,
-            IAiService aiService)
+            IAiService aiService,
+            IDistributedCache cache)
         {
             _context = context;
             _currentUserService = currentUserService;
             _fileStorage = fileStorage;
             _logger = logger;
             _aiService = aiService;
+            _cache = cache;
         }
+        
+        // Helper method to generate cache key for document summary
+        private string GetSummaryCacheKey(Guid documentId) => $"{CacheKeyPrefix}{documentId}";
 
         // ================== GET TẤT CẢ DOCUMENTS (KHÔNG HIỂN THỊ XÓA MỀM) ==================
         [HttpGet]
@@ -241,6 +252,9 @@ namespace DocSecureV2.API.Controllers
             await _context.SaveChangesAsync();
             await LogAction(doc.Id, doc.Title, "UPDATE", $"Cập nhật: '{oldTitle}' -> '{request.Title}'");
 
+            // Invalidate cache when document is updated
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
+
             return Ok(new { Message = "Cập nhật thành công" });
         }
 
@@ -338,6 +352,10 @@ namespace DocSecureV2.API.Controllers
                 await _context.SaveChangesAsync();
 
                 await LogAction(id, doc.Title, "DELETE_SOFT", "Xóa mềm. Cần admin xác nhận xóa vĩnh viễn.");
+                
+                // Invalidate cache when document is soft deleted
+                await _cache.RemoveAsync(GetSummaryCacheKey(id));
+                
                 return Ok(new { Message = "✅ Tài liệu đã bị xóa mềm. Sử dụng force=true để xóa vĩnh viễn." });
             }
 
@@ -345,6 +363,10 @@ namespace DocSecureV2.API.Controllers
             _context.Documents.Remove(doc);
             await _context.SaveChangesAsync();
             await LogAction(id, doc.Title, "DELETE_HARD", "Xóa vĩnh viễn.");
+            
+            // Invalidate cache when document is permanently deleted
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
+            
             return Ok(new { Message = "✅ Tài liệu đã bị xóa vĩnh viễn." });
         }
 
@@ -415,6 +437,10 @@ namespace DocSecureV2.API.Controllers
             await _context.SaveChangesAsync();
 
             await LogAction(doc.Id, doc.Title, "RESTORE_SOFT", "Phục hồi tài liệu đã xóa mềm");
+            
+            // Invalidate cache when document is restored
+            await _cache.RemoveAsync(GetSummaryCacheKey(id));
+            
             return Ok(new { Message = "✅ Tài liệu đã được phục hồi" });
         }
 
@@ -422,11 +448,27 @@ namespace DocSecureV2.API.Controllers
         [HttpPost("{id}/analyze")]
         public async Task<IActionResult> AnalyzeDocument(Guid id)
         {
+            // Check cache first
+            var cacheKey = GetSummaryCacheKey(id);
+            var cached = await _cache.GetStringAsync(cacheKey);
+            if (!string.IsNullOrEmpty(cached))
+                return Ok(new { Summary = cached, Cached = true });
+
             var doc = await _context.Documents.FindAsync(id);
             if (doc == null) return NotFound();
+            
+            // If already analyzed and in DB, save to cache and return
             if (doc.IsAnalyzed && !string.IsNullOrEmpty(doc.Summary))
-                return Ok(new { Summary = doc.Summary, Cached = true });
+            {
+                // Save to cache for future requests
+                await _cache.SetStringAsync(cacheKey, doc.Summary, new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = CacheDuration
+                });
+                return Ok(new { Summary = doc.Summary, Cached = false });
+            }
 
+            // If not analyzed, call AI service
             string summary = "";
             try
             {
@@ -442,9 +484,16 @@ namespace DocSecureV2.API.Controllers
                 summary = "Lỗi phân tích.";
             }
 
+            // Save to database
             doc.Summary = summary;
             doc.IsAnalyzed = true;
             await _context.SaveChangesAsync();
+
+            // Save to cache
+            await _cache.SetStringAsync(cacheKey, summary, new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = CacheDuration
+            });
 
             return Ok(new { Summary = summary, Cached = false });
         }
