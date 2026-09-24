@@ -67,8 +67,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddScoped<DocSecureV2.Infrastructure.AI.IAiService, DocSecureV2.Infrastructure.AI.GeminiService>();
 builder.Services.AddRazorPages();
-builder.Services.AddTransient<IEmailSender, SmtpEmailService>();
-builder.Services.AddTransient<IEmailService, SmtpEmailService>();
+builder.Services.AddHttpClient<ResendEmailService>();
+builder.Services.AddTransient<IEmailSender, ResendEmailService>();
+builder.Services.AddTransient<IEmailService, ResendEmailService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddScoped<IFileStorageService, MinioStorageService>();
