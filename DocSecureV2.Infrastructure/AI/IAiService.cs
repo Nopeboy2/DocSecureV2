@@ -91,7 +91,7 @@ namespace DocSecureV2.Infrastructure.AI
                 return "Chưa cấu hình Gemini API Key.";
 
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_modelId}:generateContent?key={_apiKey}";
-            Console.WriteLine($">>> GEMINI URL  = {url}");
+            Console.WriteLine($">>> GEMINI MODEL = {_modelId}");
 
             object payload;
 
