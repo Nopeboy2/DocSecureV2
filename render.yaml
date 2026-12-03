@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Create this Blueprint from the branch containing this file.
+# Free web service only; PostgreSQL and object storage are configured separately.
+services:
+  - type: web
+    name: docsecure-v2
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DOTNET_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "10000"
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: JwtSettings__Key
+        generateValue: true
+      - key: JwtSettings__Issuer
+        value: DocSecureV2
+      - key: JwtSettings__Audience
+        value: DocSecureV2User
+      - key: JwtSettings__DurationInMinutes
+        value: "60"
+      - key: App__BaseUrl
+        fromService:
+          type: web
+          name: docsecure-v2
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MinioSettings__Endpoint
+        sync: false
+      - key: MinioSettings__AccessKey
+        sync: false
+      - key: MinioSettings__SecretKey
+        sync: false
+      - key: MinioSettings__BucketName
+        value: documents
+      - key: MinioSettings__UseSSL
+        value: "true"
+      - key: MinioSettings__Region
+        sync: false
+      - key: EmailSettings__ResendApiKey
+        sync: false
+      - key: EmailSettings__Mail
+        sync: false
+      - key: EmailSettings__DisplayName
+        value: DocSecure
+# Optional: add GeminiSettings__ApiKey in the Dashboard to enable AI summaries.
+# Run migrations and seed locally with scripts/Initialize-Database.ps1.

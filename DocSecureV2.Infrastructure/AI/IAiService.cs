@@ -61,7 +61,7 @@ namespace DocSecureV2.Infrastructure.AI
                 return "Chưa có API Key.";
 
             var url = $"https://generativelanguage.googleapis.com/v1/models?key={_apiKey}";
-            Console.WriteLine($">>> LIST MODELS URL = {url}");
+            Console.WriteLine(">>> Listing available Gemini models");
 
             try
             {

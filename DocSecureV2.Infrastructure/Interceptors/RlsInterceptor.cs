@@ -1,63 +1,43 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 using DocSecureV2.Application.Interfaces;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace DocSecureV2.Infrastructure.Interceptors
+namespace DocSecureV2.Infrastructure.Interceptors;
+
+public class RlsInterceptor(ICurrentUserService currentUserService) : DbConnectionInterceptor
 {
-    public class RlsInterceptor : DbConnectionInterceptor
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
-        private readonly ICurrentUserService _currentUserService;
+        using var command = CreateSessionCommand(connection);
+        command.ExecuteNonQuery();
+    }
 
-        public RlsInterceptor(ICurrentUserService currentUserService)
-        {
-            _currentUserService = currentUserService;
-        }
+    public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData,
+        CancellationToken cancellationToken = default)
+    {
+        await using var command = CreateSessionCommand(connection);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
-        // SỬA LẠI: Hàm này trả về void, và chỉ nhận 2 tham số
-        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
-        {
-            SetSessionVariables(connection);
-        }
+    private DbCommand CreateSessionCommand(DbConnection connection)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT set_config('app.current_user_id', @user_id, false),
+                   set_config('app.current_user_dept', @department_id, false),
+                   set_config('app.current_user_role', @role, false);
+            """;
+        AddParameter(command, "user_id", currentUserService.UserId);
+        AddParameter(command, "department_id", currentUserService.DepartmentId);
+        AddParameter(command, "role", currentUserService.Role);
+        return command;
+    }
 
-        // SỬA LẠI: Hàm này trả về Task, và chỉ nhận 3 tham số (thêm cancellationToken)
-        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
-        {
-            await SetSessionVariablesAsync(connection);
-        }
-
-        private void SetSessionVariables(DbConnection connection)
-        {
-            var userId = _currentUserService.UserId;
-            var deptId = _currentUserService.DepartmentId;
-            var role = _currentUserService.Role;
-
-            if (string.IsNullOrEmpty(userId)) return;
-
-            using var cmd = connection.CreateCommand();
-            // Truyền biến xuống PostgreSQL
-            cmd.CommandText = $@"
-                SET app.current_user_id = '{userId}';
-                SET app.current_user_dept = '{deptId}';
-                SET app.current_user_role = '{role}';
-            ";
-            cmd.ExecuteNonQuery();
-        }
-
-        private async Task SetSessionVariablesAsync(DbConnection connection)
-        {
-            var userId = _currentUserService.UserId;
-            var deptId = _currentUserService.DepartmentId;
-            var role = _currentUserService.Role;
-
-            if (string.IsNullOrEmpty(userId)) return;
-
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = $@"
-                SET app.current_user_id = '{userId}';
-                SET app.current_user_dept = '{deptId}';
-                SET app.current_user_role = '{role}';
-            ";
-            await cmd.ExecuteNonQueryAsync();
-        }
+    private static void AddParameter(DbCommand command, string name, string? value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value ?? "";
+        command.Parameters.Add(parameter);
     }
 }

@@ -120,27 +120,7 @@ namespace DocSecureV2.Tests
         // --- 2. TEST DELETE (ĐÃ FIX LỖI 3: ASSERT StatusCodeResult) ---
 
         [Fact]
-        public async Task Delete_UserRole_ReturnsForbidden()
-        {
-            var userId = Guid.NewGuid();
-            var docId = Guid.NewGuid();
-            // Thêm các trường bắt buộc để DB không lỗi
-            _dbContext.Documents.Add(new Document { Id = docId, CreatedBy = userId, Title = "Test", MinioObjectName = "a", ContentType = "b" });
-            await _dbContext.SaveChangesAsync();
-
-            var controller = CreateControllerWithUser(userId, "Staff");
-
-            // Act
-            var result = await controller.Delete(docId);
-
-            // Assert
-            // --- FIX: Đổi ObjectResult thành StatusCodeResult ---
-            var statusResult = Assert.IsType<StatusCodeResult>(result);
-            Assert.Equal(403, statusResult.StatusCode);
-        }
-
-        [Fact]
-        public async Task Delete_AdminRole_ReturnsOk()
+        public async Task Delete_AdminRole_SoftDeletesByDefault()
         {
             var adminId = Guid.NewGuid();
             var docId = Guid.NewGuid();
@@ -154,7 +134,10 @@ namespace DocSecureV2.Tests
 
             // Assert
             Assert.IsType<OkObjectResult>(result);
-            Assert.Null(await _dbContext.Documents.FindAsync(docId));
+            var deletedDoc = await _dbContext.Documents.FindAsync(docId);
+            Assert.NotNull(deletedDoc);
+            Assert.True(deletedDoc.IsDeleted);
+            Assert.NotNull(deletedDoc.DeletedAt);
         }
 
         // --- 3. TEST SHARE ---

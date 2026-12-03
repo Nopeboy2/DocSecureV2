@@ -11,6 +11,7 @@ using Moq;
 using System;
 using System.Threading.Tasks;
 using Xunit;
+using DocSecureV2.Infrastructure.Mail;
 
 namespace DocSecureV2.Tests
 {
@@ -28,6 +29,7 @@ namespace DocSecureV2.Tests
             _mockJwtProvider = new Mock<IJwtProvider>();
             _mockEmailService = new Mock<IEmailService>();
             _mockConfig = new Mock<IConfiguration>();
+            _mockConfig.Setup(c => c["App:BaseUrl"]).Returns("https://docs.example.test");
         }
 
         // Helper tạo DB ảo riêng biệt cho từng test case
@@ -83,8 +85,7 @@ namespace DocSecureV2.Tests
             Assert.NotNull(userInDb.TwoFactorCode);
             Assert.Equal(tempToken, userInDb.TempSessionId);
 
-            // Kiểm tra Email có được gọi không (Dùng delay nhỏ vì Controller chạy Task.Run)
-            await Task.Delay(100);
+            // Delivery must complete before the response is returned.
             _mockEmailService.Verify(x => x.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
         }
 
@@ -135,6 +136,59 @@ namespace DocSecureV2.Tests
         // ==========================================
         // TEST VERIFY 2FA (BƯỚC 2)
         // ==========================================
+
+        [Fact]
+        public async Task Login_WaitsForDeliveryBeforeReturningSuccess()
+        {
+            await using var context = new AppDbContext(GetDbOptions(Guid.NewGuid().ToString()));
+            context.Users.Add(new User { Email = "wait@example.test", PasswordHash = "hash", IsActive = true });
+            await context.SaveChangesAsync();
+            _mockHasher.Setup(h => h.Verify("password", "hash")).Returns(true);
+            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _mockEmailService.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns(async () => { started.TrySetResult(true); await delivered.Task; });
+            var controller = new AuthController(context, _mockHasher.Object, _mockJwtProvider.Object, _mockEmailService.Object, _mockConfig.Object);
+            var login = controller.Login(new LoginRequestDto { Email = "wait@example.test", Password = "password" });
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(login.IsCompleted);
+            }
+            finally { delivered.TrySetResult(true); }
+            Assert.IsType<OkObjectResult>(await login);
+        }
+
+        [Fact]
+        public async Task Login_EmailFailureReturnsUnavailableAndClearsOtpSession()
+        {
+            await using var context = new AppDbContext(GetDbOptions(Guid.NewGuid().ToString()));
+            var user = new User { Email = "fail@example.test", PasswordHash = "hash", IsActive = true };
+            context.Users.Add(user);
+            await context.SaveChangesAsync();
+            _mockHasher.Setup(h => h.Verify("password", "hash")).Returns(true);
+            _mockEmailService.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ThrowsAsync(new EmailDeliveryException("Provider unavailable"));
+            var controller = new AuthController(context, _mockHasher.Object, _mockJwtProvider.Object, _mockEmailService.Object, _mockConfig.Object);
+            var result = Assert.IsType<ObjectResult>(await controller.Login(new LoginRequestDto { Email = user.Email, Password = "password" }));
+            Assert.Equal(503, result.StatusCode);
+            Assert.Null(user.TempSessionId);
+            Assert.Null(user.TwoFactorCode);
+        }
+
+        [Fact]
+        public async Task ForgotPassword_UsesConfiguredOriginInsteadOfRequestHost()
+        {
+            await using var context = new AppDbContext(GetDbOptions(Guid.NewGuid().ToString()));
+            context.Users.Add(new User { Email = "reset@example.test", IsActive = true });
+            await context.SaveChangesAsync();
+            var controller = new AuthController(context, _mockHasher.Object, _mockJwtProvider.Object, _mockEmailService.Object, _mockConfig.Object);
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+            controller.Request.Host = new HostString("untrusted.example.test");
+            Assert.IsType<OkObjectResult>(await controller.ForgotPassword(new ForgotPasswordDto { Email = "reset@example.test" }));
+            _mockEmailService.Verify(e => e.SendEmailAsync("reset@example.test", It.IsAny<string>(),
+                It.Is<string>(body => body.Contains("https://docs.example.test/ResetPassword?") && !body.Contains("untrusted.example.test"))), Times.Once);
+        }
 
         [Fact]
         public async Task Verify2FA_CorrectCode_ReturnsToken()

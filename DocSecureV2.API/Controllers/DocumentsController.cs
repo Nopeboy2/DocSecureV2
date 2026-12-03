@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using DocSecureV2.API.Filters;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -160,10 +161,15 @@ namespace DocSecureV2.API.Controllers
 
         // ================== CREATE DOCUMENT ==================
         [HttpPost]
+        [DocumentUploadLimit]
+        [RequestSizeLimit(DocumentUploadLimits.MaxRequestBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = DocumentUploadLimits.MaxRequestBytes)]
         public async Task<IActionResult> Create([FromForm] CreateDocumentDto request)
         {
             if (request.File == null || request.File.Length == 0)
                 return BadRequest("Lỗi file");
+            if (request.File.Length > DocumentUploadLimits.MaxFileBytes)
+                return StatusCode(413, "Mỗi tệp được tối đa 4 MB.");
 
             if (!Guid.TryParse(_currentUserService.UserId, out var userId))
                 return Unauthorized();
@@ -430,7 +436,7 @@ namespace DocSecureV2.API.Controllers
             string summary = "";
             try
             {
-                var stream = await _fileStorage.GetFileStreamAsync(doc.MinioObjectName);
+                using var stream = await _fileStorage.GetFileStreamAsync(doc.MinioObjectName);
                 string prompt = doc.ContentType.StartsWith("image/") ?
                     "Phân tích ảnh tóm tắt 3-5 ý." :
                     $"Tóm tắt '{doc.Title}' 3-5 ý.";

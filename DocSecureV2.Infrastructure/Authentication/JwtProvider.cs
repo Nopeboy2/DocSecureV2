@@ -1,6 +1,5 @@
 ﻿using DocSecureV2.Application.Interfaces;
 using DocSecureV2.Domain.Entities;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -10,23 +9,16 @@ namespace DocSecureV2.Infrastructure.Authentication
 {
     public class JwtProvider : IJwtProvider
     {
-        private readonly IConfiguration _configuration;
+        private readonly JwtSettings _settings;
 
-        public JwtProvider(IConfiguration configuration)
+        public JwtProvider(JwtSettings settings)
         {
-            _configuration = configuration;
+            _settings = settings;
         }
 
         public string GenerateToken(User user)
         {
-            // 1. Lấy Key từ cấu hình (Phải khớp 100% với Program.cs)
-            // Lưu ý: Dùng "Key" thay vì "SecretKey" để khớp với appsettings.json
-            var secretKey = _configuration["JwtSettings:Key"] ?? "SecretKey_Must_Be_Very_Long_For_Security_Reasons";
-            var key = Encoding.UTF8.GetBytes(secretKey);
-
-            var issuer = _configuration["JwtSettings:Issuer"];
-            var audience = _configuration["JwtSettings:Audience"];
-            var durationInMinutes = int.Parse(_configuration["JwtSettings:DurationInMinutes"] ?? "60");
+            var key = Encoding.UTF8.GetBytes(_settings.Key);
 
             // 2. Tạo Claims (Thông tin chứa trong Token)
             var claims = new List<Claim>
@@ -48,11 +40,11 @@ namespace DocSecureV2.Infrastructure.Authentication
             );
 
             var token = new JwtSecurityToken(
-                issuer,
-                audience,
+                _settings.Issuer,
+                _settings.Audience,
                 claims,
                 null, // NotBefore
-                DateTime.UtcNow.AddMinutes(durationInMinutes), // Expires
+                DateTime.UtcNow.AddMinutes(_settings.DurationInMinutes), // Expires
                 signingCredentials
             );
 

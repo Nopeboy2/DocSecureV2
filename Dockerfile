@@ -17,5 +17,7 @@ WORKDIR /app
 COPY --from=build /app .
 
 ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_ENVIRONMENT=Production
+ENV PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "DocSecureV2.API.dll"]

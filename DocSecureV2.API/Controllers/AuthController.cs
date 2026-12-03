@@ -10,6 +10,8 @@ using System.IdentityModel.Tokens.Jwt; // Thêm
 using System.Security.Claims; // Thêm
 using System.Security.Cryptography; // Thêm
 using System.Text; // Thêm
+using DocSecureV2.Infrastructure.Mail;
+using System.Net;
 
 namespace DocSecureV2.API.Controllers
 {
@@ -67,15 +69,13 @@ namespace DocSecureV2.API.Controllers
 
             await _context.SaveChangesAsync();
 
-            // 6. Gửi Email (Chạy background task để phản hồi nhanh)
-            _ = Task.Run(async () =>
+            // Wait for delivery before confirming that the OTP was sent.
+            try
             {
-                try
-                {
                     string subject = "[DocSecure] Mã xác thực đăng nhập";
                     string body = $@"
                         <div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 5px;'>
-                            <h3 style='color: #0d6efd;'>Xin chào {user.FullName},</h3>
+                            <h3 style='color: #0d6efd;'>Xin chào {WebUtility.HtmlEncode(user.FullName)},</h3>
                             <p>Bạn vừa yêu cầu đăng nhập vào hệ thống DocSecure.</p>
                             <p>Mã xác thực (OTP) của bạn là:</p>
                             <h2 style='color: #d9534f; letter-spacing: 5px; background: #f8f9fa; padding: 10px; display: inline-block; border-radius: 5px;'>{pinCode}</h2>
@@ -83,9 +83,15 @@ namespace DocSecureV2.API.Controllers
                         </div>
                     ";
                     await _emailService.SendEmailAsync(user.Email, subject, body);
-                }
-                catch { /* Log lỗi gửi mail nếu cần */ }
-            });
+            }
+            catch (EmailDeliveryException)
+            {
+                user.TwoFactorCode = null;
+                user.TwoFactorExpiry = null;
+                user.TempSessionId = null;
+                await _context.SaveChangesAsync();
+                return StatusCode(503, "Không gửi được mã xác thực. Vui lòng thử lại sau.");
+            }
 
             // 7. Trả về TempToken thay vì JWT thật
             // Client sẽ dùng TempToken này để gọi API verify-2fa
@@ -105,6 +111,10 @@ namespace DocSecureV2.API.Controllers
             var user = await _context.Users.FirstOrDefaultAsync(u => u.TempSessionId == request.TempToken);
 
             if (user == null) return Unauthorized("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.");
+
+            if (!user.IsActive || string.IsNullOrWhiteSpace(request.TempToken) ||
+                string.IsNullOrWhiteSpace(user.TwoFactorCode) || !user.TwoFactorExpiry.HasValue)
+                return Unauthorized("Phiên đăng nhập không hợp lệ.");
 
             // Kiểm tra mã PIN
             if (user.TwoFactorCode != request.Code)
@@ -139,24 +149,31 @@ namespace DocSecureV2.API.Controllers
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.TempSessionId == request.TempToken);
             if (user == null) return Unauthorized("Phiên làm việc không tồn tại.");
+            if (!user.IsActive || string.IsNullOrWhiteSpace(request.TempToken))
+                return Unauthorized("Phiên làm việc không hợp lệ.");
 
             // Tạo mã mới
             var newPin = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
 
+            var previousCode = user.TwoFactorCode;
+            var previousExpiry = user.TwoFactorExpiry;
             user.TwoFactorCode = newPin;
             user.TwoFactorExpiry = DateTime.UtcNow.AddMinutes(3); // Reset thời gian 3 phút
             await _context.SaveChangesAsync();
 
             // Gửi mail lại
-            _ = Task.Run(async () =>
+            try
             {
-                try
-                {
                     await _emailService.SendEmailAsync(user.Email, "[DocSecure] Mã xác thực mới",
                         $"<h3>Mã mới của bạn là: <b style='color:red'>{newPin}</b></h3>");
-                }
-                catch { }
-            });
+            }
+            catch (EmailDeliveryException)
+            {
+                user.TwoFactorCode = previousCode;
+                user.TwoFactorExpiry = previousExpiry;
+                await _context.SaveChangesAsync();
+                return StatusCode(503, "Không gửi được mã xác thực. Vui lòng thử lại sau.");
+            }
 
             return Ok(new { Message = "Đã gửi lại mã xác thực." });
         }
@@ -206,11 +223,20 @@ namespace DocSecureV2.API.Controllers
             user.PasswordResetTokenExpires = DateTime.UtcNow.AddMinutes(15);
             await _context.SaveChangesAsync();
 
-            var baseUrl = $"{Request.Scheme}://{Request.Host}";
-            var resetLink = $"{baseUrl}/ResetPassword?token={token}&email={user.Email}";
+            var baseUrl = _configuration["App:BaseUrl"];
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                return StatusCode(503, "Chưa cấu hình địa chỉ website.");
+            var resetLink = $"{baseUrl.TrimEnd('/')}/ResetPassword?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(user.Email)}";
 
-            await _emailService.SendEmailAsync(user.Email, "Quên mật khẩu - DocSecure",
-                $@"<h3>Yêu cầu đặt lại mật khẩu</h3><p><a href='{resetLink}'>Bấm vào đây</a></p>");
+            try
+            {
+                await _emailService.SendEmailAsync(user.Email, "Quên mật khẩu - DocSecure",
+                    $@"<h3>Yêu cầu đặt lại mật khẩu</h3><p><a href='{WebUtility.HtmlEncode(resetLink)}'>Bấm vào đây</a></p>");
+            }
+            catch (EmailDeliveryException)
+            {
+                return StatusCode(503, "Không gửi được email. Vui lòng thử lại sau.");
+            }
 
             return Ok("Đã gửi email hướng dẫn.");
         }
@@ -221,7 +247,9 @@ namespace DocSecureV2.API.Controllers
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
             if (user == null) return BadRequest("User không tồn tại.");
 
-            if (user.PasswordResetToken != request.Token || user.PasswordResetTokenExpires < DateTime.UtcNow)
+            if (string.IsNullOrWhiteSpace(request.Token) || string.IsNullOrWhiteSpace(user.PasswordResetToken) ||
+                !user.PasswordResetTokenExpires.HasValue || user.PasswordResetToken != request.Token ||
+                user.PasswordResetTokenExpires < DateTime.UtcNow)
                 return BadRequest("Link xác nhận không đúng hoặc đã hết hạn.");
 
             user.PasswordHash = _hasher.Hash(request.NewPassword);

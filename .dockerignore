@@ -1,3 +1,9 @@
 **/bin/
 **/obj/
 .git/
+.vs/
+artifacts/
+.artifacts/
+.env
+.env.*
+**/appsettings.Local.json

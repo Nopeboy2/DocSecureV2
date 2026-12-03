@@ -16,15 +16,16 @@ namespace DocSecureV2.Infrastructure.FileStorage
 
         public MinioStorageService(IConfiguration configuration)
         {
-            var endpoint = configuration["MinioSettings:Endpoint"];
-            var accessKey = configuration["MinioSettings:AccessKey"];
-            var secretKey = configuration["MinioSettings:SecretKey"];
-            _bucketName = configuration["MinioSettings:BucketName"] ?? "documents";
+            var settings = MinioSettings.Load(configuration);
+            _bucketName = settings.BucketName;
 
             _minioClient = new MinioClient()
-                .WithEndpoint(endpoint)
-                .WithCredentials(accessKey, secretKey)
-                .Build();
+                .WithEndpoint(settings.Endpoint)
+                .WithCredentials(settings.AccessKey, settings.SecretKey)
+                .WithSSL(settings.UseSSL);
+            if (!string.IsNullOrWhiteSpace(settings.Region))
+                _minioClient.WithRegion(settings.Region);
+            _minioClient = _minioClient.Build();
         }
 
         public async Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType)

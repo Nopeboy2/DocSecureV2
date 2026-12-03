@@ -9,15 +9,29 @@ namespace DocSecureV2.API.Data
     {
         private readonly AppDbContext _context;
         private readonly IPasswordHasher _passwordHasher;
+        private readonly IConfiguration _configuration;
 
-        public DataSeeder(AppDbContext context, IPasswordHasher passwordHasher)
+        public DataSeeder(AppDbContext context, IPasswordHasher passwordHasher, IConfiguration configuration)
         {
             _context = context;
             _passwordHasher = passwordHasher;
+            _configuration = configuration;
         }
 
         public async Task SeedAsync()
         {
+            var adminEmail = _configuration["Seed:AdminEmail"]?.Trim();
+            if (string.IsNullOrWhiteSpace(adminEmail) ||
+                !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(adminEmail))
+                throw new InvalidOperationException("Set Seed__AdminEmail to the administrator's email before running --seed.");
+
+            var adminUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == adminEmail);
+            var adminPassword = _configuration["Seed:AdminPassword"];
+            if (adminUser == null && (string.IsNullOrWhiteSpace(adminPassword) || adminPassword.Length < 12))
+                throw new InvalidOperationException("Set Seed__AdminPassword to a password of at least 12 characters before creating an administrator.");
+            if (adminUser != null && adminUser.Role != "Admin")
+                throw new InvalidOperationException("Seed__AdminEmail belongs to an existing non-administrator account.");
+
             // 1. TẠO PHÒNG BAN ADMIN
             // Kiểm tra theo Code để chắc chắn
             var adminDept = await _context.Departments.FirstOrDefaultAsync(d => d.Code == "ADMIN");
@@ -43,18 +57,18 @@ namespace DocSecureV2.API.Data
             }
 
             // 2. TẠO TÀI KHOẢN ADMIN
-            var adminUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == "admin@gmail.com");
             if (adminUser == null)
             {
-                var hashedPassword = _passwordHasher.Hash("admin123");
+                var hashedPassword = _passwordHasher.Hash(adminPassword!);
 
                 adminUser = new User
                 {
-                    FullName = "Super Admin",
-                    Email = "admin@gmail.com",
+                    FullName = _configuration["Seed:AdminFullName"] ?? "Administrator",
+                    Email = adminEmail,
                     PasswordHash = hashedPassword,
                     Role = "Admin",
                     DepartmentId = adminDept.Id,
+                    IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 };
                 _context.Users.Add(adminUser);
